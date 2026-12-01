@@ -1,0 +1,80 @@
+services:
+  # Directus 11 Headless CMS
+  # Defaults to SQLite for zero-friction local startup.
+  # To use MySQL (or an external MySQL-compatible database), set DIRECTUS_DB_CLIENT=mysql
+  # and configure DIRECTUS_DB_HOST / DIRECTUS_DB_PORT / DIRECTUS_DB_DATABASE /
+  # DIRECTUS_DB_USER / DIRECTUS_DB_PASSWORD in .env.
+  directus:
+    image: directus/directus:11
+    restart: unless-stopped
+    ports:
+      - "${DIRECTUS_HOST_PORT:-8055}:8055"
+    environment:
+      SECRET: "${DIRECTUS_SECRET:-replace-with-a-long-random-secret-key}"
+      DB_CLIENT: "${DIRECTUS_DB_CLIENT:-sqlite3}"
+      DB_FILENAME: "${DIRECTUS_DB_FILENAME:-/directus/database/data.db}"
+      DB_HOST: "${DIRECTUS_DB_HOST:-mysql}"
+      DB_PORT: "${DIRECTUS_DB_PORT:-3306}"
+      DB_DATABASE: "${DIRECTUS_DB_DATABASE:-beego_shop}"
+      DB_USER: "${DIRECTUS_DB_USER:-shop}"
+      DB_PASSWORD: "${DIRECTUS_DB_PASSWORD:-shop-password}"
+      ADMIN_EMAIL: "${DIRECTUS_EMAIL:-admin@example.com}"
+      ADMIN_PASSWORD: "${DIRECTUS_PASSWORD:-admin-password}"
+      PUBLIC_URL: "${DIRECTUS_PUBLIC_URL:-http://localhost:8055}"
+      WEBSOCKETS_ENABLED: "false"
+    volumes:
+      - directus_database:/directus/database
+      - directus_uploads:/directus/uploads
+
+  # Optional MySQL 8 database service (`docker compose --profile mysql up -d`)
+  mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root-password}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-beego_shop}"
+      MYSQL_USER: "${MYSQL_USER:-shop}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-shop-password}"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  beego-shop:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - directus
+    ports:
+      - "${BEEGO_HOST_PORT:-8080}:8080"
+    environment:
+      BEEGO_HTTP_ADDR: "0.0.0.0"
+      BEEGO_HTTP_PORT: "8080"
+      BEEGO_RUNMODE: "${BEEGO_RUNMODE:-prod}"
+      SHOP_APP_NAME: "${SHOP_APP_NAME:-南巷市集}"
+      SHOP_DATA_SOURCE: "${SHOP_DATA_SOURCE:-directus}"
+      DIRECTUS_URL: "${COMPOSE_DIRECTUS_URL:-http://directus:8055}"
+      DIRECTUS_PUBLIC_URL: "${DIRECTUS_PUBLIC_URL:-http://localhost:8055}"
+      DIRECTUS_TOKEN: "${DIRECTUS_TOKEN:-}"
+      DIRECTUS_EMAIL: "${DIRECTUS_EMAIL:-admin@example.com}"
+      DIRECTUS_PASSWORD: "${DIRECTUS_PASSWORD:-admin-password}"
+      DIRECTUS_TIMEOUT: "${DIRECTUS_TIMEOUT:-10s}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  directus_database:
+  directus_uploads:
+  mysql_data:

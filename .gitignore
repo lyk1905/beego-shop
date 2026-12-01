@@ -1,0 +1,40 @@
+# Compiled binaries & build artifacts
+/beego-shop
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.out
+
+# Go test & coverage outputs
+*.test
+coverage.txt
+coverage.out
+coverage.html
+
+# Environment files (keep .env.example tracked)
+.env
+.env.local
+.env.*.local
+
+# Local runtime data & logs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+logs/
+*.log
+tmp/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
