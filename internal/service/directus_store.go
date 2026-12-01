@@ -56,6 +56,33 @@ func (s *DirectusStore) ListCategories(ctx context.Context) ([]models.Category, 
 	return result, nil
 }
 
+func (s *DirectusStore) ListAllCategories(ctx context.Context) ([]models.Category, error) {
+	raw, err := s.client.ListAllCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[string]int, len(raw))
+	if rawProds, _, prodErr := s.client.ListProducts(ctx, directus.ProductQuery{
+		IncludeAllStatuses: true,
+		Page:               1,
+		Limit:              500,
+	}); prodErr == nil {
+		for _, p := range rawProds {
+			if p.Category.ID != "" {
+				counts[p.Category.ID]++
+			}
+		}
+	}
+
+	result := make([]models.Category, 0, len(raw))
+	for _, c := range raw {
+		cat := mapCategory(c)
+		cat.ProductCount = counts[cat.ID]
+		result = append(result, cat)
+	}
+	return result, nil
+}
+
 func (s *DirectusStore) GetCategoryBySlug(ctx context.Context, slug string) (*models.Category, error) {
 	raw, err := s.client.GetCategoryBySlug(ctx, slug)
 	if err != nil {
@@ -68,6 +95,97 @@ func (s *DirectusStore) GetCategoryBySlug(ctx context.Context, slug string) (*mo
 	return &cat, nil
 }
 
+func (s *DirectusStore) GetCategoryByID(ctx context.Context, id string) (*models.Category, error) {
+	raw, err := s.client.GetCategoryByID(ctx, strings.TrimSpace(id))
+	if err != nil {
+		if errors.Is(err, directus.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	cat := mapCategory(*raw)
+	return &cat, nil
+}
+
+func (s *DirectusStore) CreateCategory(ctx context.Context, input models.CategoryInput) (*models.Category, error) {
+	clean, err := ValidateCategoryInput(input)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := s.client.CreateCategory(ctx, directus.CategoryPayload{
+		Name:        clean.Name,
+		Slug:        clean.Slug,
+		Description: clean.Description,
+		Sort:        clean.Sort,
+		Status:      clean.Status,
+	})
+	if err != nil {
+		return nil, err
+	}
+	cat := mapCategory(*raw)
+	return &cat, nil
+}
+
+func (s *DirectusStore) UpdateCategory(ctx context.Context, id string, input models.CategoryInput) (*models.Category, error) {
+	clean, err := ValidateCategoryInput(input)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := s.client.UpdateCategory(ctx, strings.TrimSpace(id), map[string]any{
+		"name":        clean.Name,
+		"slug":        clean.Slug,
+		"description": clean.Description,
+		"sort":        clean.Sort,
+		"status":      clean.Status,
+	})
+	if err != nil {
+		if errors.Is(err, directus.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	cat := mapCategory(*raw)
+	return &cat, nil
+}
+
+func (s *DirectusStore) UpdateCategorySort(ctx context.Context, id string, sortOrder int) error {
+	_, err := s.client.UpdateCategory(ctx, strings.TrimSpace(id), map[string]any{"sort": sortOrder})
+	if errors.Is(err, directus.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *DirectusStore) DeleteCategory(ctx context.Context, id string) error {
+	key := strings.TrimSpace(id)
+	cat, err := s.client.GetCategoryByID(ctx, key)
+	if err != nil {
+		if errors.Is(err, directus.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if cat.Slug != "" {
+		if prods, total, pErr := s.client.ListProducts(ctx, directus.ProductQuery{
+			CategorySlug:       cat.Slug,
+			IncludeAllStatuses: true,
+			Page:               1,
+			Limit:              1,
+		}); pErr == nil && (total > 0 || len(prods) > 0) {
+			count := total
+			if count < len(prods) {
+				count = len(prods)
+			}
+			return fmt.Errorf("%w: 该分类下仍有 %d 件商品，请先调整商品分类或删除相关商品", ErrCategoryInUse, count)
+		}
+	}
+	err = s.client.DeleteCategory(ctx, key)
+	if errors.Is(err, directus.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
 func (s *DirectusStore) ListProducts(ctx context.Context, filter models.ProductFilter) (*models.ProductListResult, error) {
 	page := filter.Page
 	if page <= 0 {
@@ -77,14 +195,22 @@ func (s *DirectusStore) ListProducts(ctx context.Context, filter models.ProductF
 	if limit <= 0 {
 		limit = 12
 	}
+	threshold := filter.LowStockThreshold
+	if threshold <= 0 {
+		threshold = LowStockThreshold
+	}
 
 	raw, total, err := s.client.ListProducts(ctx, directus.ProductQuery{
-		CategorySlug: filter.CategorySlug,
-		Search:       filter.Search,
-		Sort:         filter.Sort,
-		FeaturedOnly: filter.FeaturedOnly,
-		Page:         page,
-		Limit:        limit,
+		CategorySlug:       filter.CategorySlug,
+		Search:             filter.Search,
+		Sort:               filter.Sort,
+		FeaturedOnly:       filter.FeaturedOnly,
+		IncludeAllStatuses: filter.IncludeAllStatuses,
+		Status:             filter.Status,
+		LowStockOnly:       filter.LowStockOnly,
+		LowStockThreshold:  threshold,
+		Page:               page,
+		Limit:              limit,
 	})
 	if err != nil {
 		return nil, err
@@ -132,7 +258,145 @@ func (s *DirectusStore) GetProduct(ctx context.Context, slugOrID string) (*model
 		return nil, err
 	}
 	p := s.mapProduct(*raw)
+	if p.Status != "" && p.Status != "published" {
+		return nil, ErrNotFound
+	}
 	return &p, nil
+}
+
+func (s *DirectusStore) GetProductByID(ctx context.Context, id string) (*models.Product, error) {
+	key := strings.TrimSpace(id)
+	if key == "" {
+		return nil, ErrNotFound
+	}
+	raw, err := s.client.GetProductByID(ctx, key)
+	if err != nil {
+		if errors.Is(err, directus.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	p := s.mapProduct(*raw)
+	return &p, nil
+}
+
+func (s *DirectusStore) CreateProduct(ctx context.Context, input models.ProductInput) (*models.Product, error) {
+	clean, err := ValidateProductInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	payload := directus.ProductPayload{
+		Name:        clean.Name,
+		Slug:        clean.Slug,
+		SKU:         clean.SKU,
+		Price:       clean.Price,
+		Stock:       clean.Stock,
+		Summary:     clean.Summary,
+		Description: clean.Description,
+		Material:    clean.Material,
+		Origin:      clean.Origin,
+		ImageURL:    clean.ImageURL,
+		Featured:    clean.Featured,
+		Status:      clean.Status,
+		AccentTone:  clean.AccentTone,
+	}
+	if clean.CategoryID != "" {
+		payload.Category = parseRelationID(clean.CategoryID)
+	}
+	if clean.ComparePrice > 0 {
+		cp := clean.ComparePrice
+		payload.ComparePrice = &cp
+	}
+
+	raw, err := s.client.CreateProduct(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	p := s.mapProduct(*raw)
+	return &p, nil
+}
+
+func (s *DirectusStore) UpdateProduct(ctx context.Context, id string, input models.ProductInput) (*models.Product, error) {
+	clean, err := ValidateProductInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	body := map[string]any{
+		"name":        clean.Name,
+		"slug":        clean.Slug,
+		"sku":         clean.SKU,
+		"price":       clean.Price,
+		"stock":       clean.Stock,
+		"summary":     clean.Summary,
+		"description": clean.Description,
+		"material":    clean.Material,
+		"origin":      clean.Origin,
+		"image_url":   clean.ImageURL,
+		"featured":    clean.Featured,
+		"status":      clean.Status,
+		"accent_tone": clean.AccentTone,
+	}
+	if clean.CategoryID != "" {
+		body["category"] = parseRelationID(clean.CategoryID)
+	} else {
+		body["category"] = nil
+	}
+	if clean.ComparePrice > 0 {
+		body["compare_price"] = clean.ComparePrice
+	} else {
+		body["compare_price"] = nil
+	}
+
+	raw, err := s.client.UpdateProduct(ctx, strings.TrimSpace(id), body)
+	if err != nil {
+		if errors.Is(err, directus.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	p := s.mapProduct(*raw)
+	return &p, nil
+}
+
+func (s *DirectusStore) UpdateProductStock(ctx context.Context, id string, stock int) error {
+	if stock < 0 {
+		return fmt.Errorf("%w: 库存不能为负数", ErrInvalidInput)
+	}
+	err := s.client.UpdateProductStock(ctx, strings.TrimSpace(id), stock)
+	if errors.Is(err, directus.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *DirectusStore) UpdateProductStatus(ctx context.Context, id string, status string) error {
+	cleanStatus, err := NormalizeProductStatus(status)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.UpdateProduct(ctx, strings.TrimSpace(id), map[string]any{"status": cleanStatus})
+	if errors.Is(err, directus.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *DirectusStore) SetProductFeatured(ctx context.Context, id string, featured bool) error {
+	_, err := s.client.UpdateProduct(ctx, strings.TrimSpace(id), map[string]any{"featured": featured})
+	if errors.Is(err, directus.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *DirectusStore) DeleteProduct(ctx context.Context, id string) error {
+	err := s.client.DeleteProduct(ctx, strings.TrimSpace(id))
+	if errors.Is(err, directus.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (s *DirectusStore) CreateOrder(ctx context.Context, input models.CreateOrderInput) (*models.Order, error) {
@@ -251,7 +515,19 @@ func (s *DirectusStore) GetOrderByNumber(ctx context.Context, orderNo string) (*
 }
 
 func (s *DirectusStore) ListOrders(ctx context.Context, limit int) ([]models.Order, error) {
-	raw, err := s.client.ListOrders(ctx, limit)
+	return s.ListOrdersFiltered(ctx, models.OrderFilter{Limit: limit})
+}
+
+func (s *DirectusStore) ListOrdersFiltered(ctx context.Context, filter models.OrderFilter) ([]models.Order, error) {
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	raw, err := s.client.ListOrdersFiltered(ctx, directus.OrderQuery{
+		Status: strings.TrimSpace(filter.Status),
+		Search: strings.TrimSpace(filter.Search),
+		Limit:  limit,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -260,6 +536,49 @@ func (s *DirectusStore) ListOrders(ctx context.Context, limit int) ([]models.Ord
 		orders = append(orders, mapOrder(o))
 	}
 	return orders, nil
+}
+
+func (s *DirectusStore) UpdateOrderStatus(ctx context.Context, orderNo string, status string) (*models.Order, error) {
+	cleanStatus, err := NormalizeOrderStatus(status)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := s.GetOrderByNumber(ctx, orderNo)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := s.client.UpdateOrderStatus(ctx, existing.ID, cleanStatus)
+	if err != nil {
+		if errors.Is(err, directus.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	order := mapOrder(*raw)
+	if len(order.Items) == 0 {
+		order.Items = existing.Items
+	}
+	return &order, nil
+}
+
+func (s *DirectusStore) GetDashboardStats(ctx context.Context) (*models.DashboardStats, error) {
+	categories, err := s.ListAllCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	prodResult, err := s.ListProducts(ctx, models.ProductFilter{
+		IncludeAllStatuses: true,
+		Page:               1,
+		Limit:              500,
+	})
+	if err != nil {
+		return nil, err
+	}
+	orders, err := s.ListOrdersFiltered(ctx, models.OrderFilter{Limit: 200})
+	if err != nil {
+		return nil, err
+	}
+	return ComputeDashboardStats(categories, prodResult.Items, orders, LowStockThreshold), nil
 }
 
 func mapCategory(c directus.RawCategory) models.Category {

@@ -16,6 +16,7 @@ func main() {
 	store := service.NewStore(cfg)
 
 	controllers.SetAppTitle(cfg.AppName)
+	controllers.SetAdminCredentials(cfg.AdminUsername, cfg.AdminPassword)
 	controllers.SetStore(store)
 	routers.Register()
 
@@ -24,6 +25,7 @@ func main() {
 	} else {
 		log.Printf("[beego-shop] starting in built-in demo mode (set DIRECTUS_URL to connect to Directus)")
 	}
+	log.Printf("[beego-shop] admin console enabled at /admin (username: %s)", cfg.AdminUsername)
 
 	web.Run()
 }

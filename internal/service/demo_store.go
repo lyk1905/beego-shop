@@ -20,6 +20,8 @@ type DemoStore struct {
 	categories []models.Category
 	products   []models.Product
 	orders     []models.Order
+	nextCatID  int
+	nextProdID int
 	nextOrdID  int
 }
 
@@ -143,13 +145,62 @@ func NewDemoStore() *DemoStore {
 			Material:    "H62 实心黄铜", Origin: "江苏苏州", Featured: false, Status: "published", AccentTone: "ink",
 			CreatedAt: baseTime.Add(1 * time.Hour),
 		},
+		{
+			ID: "403", Name: "老竹手工茶则（新品筹备）", Slug: "aged-bamboo-tea-scoop", SKU: "NX-TW-005",
+			CategoryID: "1", CategoryName: "茶器", CategorySlug: "tea-ware",
+			Price: 88.00, Stock: 3,
+			Summary:     "五年陈化湘妃竹手工削制，暂未上架，仅供后台预览。",
+			Description: "保留竹节自然纹理与包浆，出茶量贴合 150ml 盖碗，待质检完成后上架。",
+			Material:    "天然陈竹", Origin: "浙江安吉", Featured: false, Status: "draft", AccentTone: "linen",
+			CreatedAt: baseTime,
+		},
+	}
+
+	orders := []models.Order{
+		{
+			ID: "1003", OrderNo: "NX-20261201-F7A8B9",
+			CustomerName: "陆知行", CustomerEmail: "lu@example.com", CustomerPhone: "13800138103",
+			ShippingAddress: "上海市徐汇区安福路 168 号",
+			PaymentMethod:   "wechat", Note: "周末送达为佳",
+			Status: "pending", Subtotal: 366.00, ShippingFee: 0, TotalAmount: 366.00,
+			Items: []models.OrderItem{
+				{ID: "1003-1", OrderID: "1003", ProductID: "101", ProductSlug: "celadon-gaiwan", ProductName: "青瓷盖碗", UnitPrice: 268.00, Quantity: 1, Subtotal: 268.00},
+				{ID: "1003-2", OrderID: "1003", ProductID: "301", ProductSlug: "sandalwood-incense", ProductName: "老山檀天然线香", UnitPrice: 98.00, Quantity: 1, Subtotal: 98.00},
+			},
+			CreatedAt: baseTime.Add(15 * 24 * time.Hour),
+		},
+		{
+			ID: "1002", OrderNo: "NX-20261129-D4E5F6",
+			CustomerName: "许清欢", CustomerEmail: "xu@example.com", CustomerPhone: "13900139102",
+			ShippingAddress: "杭州市西湖区龙井路 52 号",
+			PaymentMethod:   "alipay", Note: "",
+			Status: "shipped", Subtotal: 420.00, ShippingFee: 0, TotalAmount: 420.00,
+			Items: []models.OrderItem{
+				{ID: "1002-1", OrderID: "1002", ProductID: "103", ProductSlug: "yixing-zhuni-pot", ProductName: "朱泥一手小壶", UnitPrice: 420.00, Quantity: 1, Subtotal: 420.00},
+			},
+			CreatedAt: baseTime.Add(14 * 24 * time.Hour),
+		},
+		{
+			ID: "1001", OrderNo: "NX-20261126-A1B2C3",
+			CustomerName: "顾云深", CustomerEmail: "gu@example.com", CustomerPhone: "13700137101",
+			ShippingAddress: "苏州市姑苏区平江路 24 号",
+			PaymentMethod:   "online", Note: "礼盒包装",
+			Status: "completed", Subtotal: 122.00, ShippingFee: 12.00, TotalAmount: 134.00,
+			Items: []models.OrderItem{
+				{ID: "1001-1", OrderID: "1001", ProductID: "401", ProductSlug: "bamboo-stitched-notebook", ProductName: "竹浆线装空白笔记本", UnitPrice: 68.00, Quantity: 1, Subtotal: 68.00},
+				{ID: "1001-2", OrderID: "1001", ProductID: "402", ProductSlug: "solid-brass-bookmark", ProductName: "实心黄铜折页书签", UnitPrice: 54.00, Quantity: 1, Subtotal: 54.00},
+			},
+			CreatedAt: baseTime.Add(11 * 24 * time.Hour),
+		},
 	}
 
 	return &DemoStore{
 		categories: categories,
 		products:   products,
-		orders:     make([]models.Order, 0),
-		nextOrdID:  1001,
+		orders:     orders,
+		nextCatID:  5,
+		nextProdID: 501,
+		nextOrdID:  1004,
 	}
 }
 
@@ -169,8 +220,41 @@ func (s *DemoStore) Health(_ context.Context) models.HealthStatus {
 func (s *DemoStore) ListCategories(_ context.Context) ([]models.Category, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	out := make([]models.Category, 0, len(s.categories))
+	for _, c := range s.categories {
+		if c.Status == "published" {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Sort != out[j].Sort {
+			return out[i].Sort < out[j].Sort
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+func (s *DemoStore) ListAllCategories(_ context.Context) ([]models.Category, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	counts := make(map[string]int, len(s.categories))
+	for _, p := range s.products {
+		counts[p.CategoryID]++
+	}
+
 	out := make([]models.Category, len(s.categories))
-	copy(out, s.categories)
+	for i, c := range s.categories {
+		c.ProductCount = counts[c.ID]
+		out[i] = c
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Sort != out[j].Sort {
+			return out[i].Sort < out[j].Sort
+		}
+		return out[i].ID < out[j].ID
+	})
 	return out, nil
 }
 
@@ -178,7 +262,7 @@ func (s *DemoStore) GetCategoryBySlug(_ context.Context, slug string) (*models.C
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, c := range s.categories {
-		if c.Slug == slug {
+		if c.Slug == slug && c.Status == "published" {
 			cp := c
 			return &cp, nil
 		}
@@ -186,21 +270,162 @@ func (s *DemoStore) GetCategoryBySlug(_ context.Context, slug string) (*models.C
 	return nil, ErrNotFound
 }
 
+func (s *DemoStore) GetCategoryByID(_ context.Context, id string) (*models.Category, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	key := strings.TrimSpace(id)
+	for _, c := range s.categories {
+		if c.ID == key {
+			cp := c
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (s *DemoStore) CreateCategory(_ context.Context, input models.CategoryInput) (*models.Category, error) {
+	clean, err := ValidateCategoryInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, existing := range s.categories {
+		if strings.EqualFold(existing.Slug, clean.Slug) {
+			return nil, fmt.Errorf("%w: 分类标识（Slug）「%s」已存在", ErrConflict, clean.Slug)
+		}
+	}
+
+	cat := models.Category{
+		ID:          strconv.Itoa(s.nextCatID),
+		Name:        clean.Name,
+		Slug:        clean.Slug,
+		Description: clean.Description,
+		Sort:        clean.Sort,
+		Status:      clean.Status,
+	}
+	s.nextCatID++
+	s.categories = append(s.categories, cat)
+	cp := cat
+	return &cp, nil
+}
+
+func (s *DemoStore) UpdateCategory(_ context.Context, id string, input models.CategoryInput) (*models.Category, error) {
+	clean, err := ValidateCategoryInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := strings.TrimSpace(id)
+	idx := -1
+	for i, c := range s.categories {
+		if c.ID == key {
+			idx = i
+		} else if strings.EqualFold(c.Slug, clean.Slug) {
+			return nil, fmt.Errorf("%w: 分类标识（Slug）「%s」已被其他分类占用", ErrConflict, clean.Slug)
+		}
+	}
+	if idx == -1 {
+		return nil, ErrNotFound
+	}
+
+	s.categories[idx].Name = clean.Name
+	s.categories[idx].Slug = clean.Slug
+	s.categories[idx].Description = clean.Description
+	s.categories[idx].Sort = clean.Sort
+	s.categories[idx].Status = clean.Status
+
+	// Keep denormalized category fields on demo products in sync.
+	for i := range s.products {
+		if s.products[i].CategoryID == key {
+			s.products[i].CategoryName = clean.Name
+			s.products[i].CategorySlug = clean.Slug
+		}
+	}
+
+	cp := s.categories[idx]
+	return &cp, nil
+}
+
+func (s *DemoStore) UpdateCategorySort(_ context.Context, id string, sortOrder int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := strings.TrimSpace(id)
+	for i := range s.categories {
+		if s.categories[i].ID == key {
+			s.categories[i].Sort = sortOrder
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *DemoStore) DeleteCategory(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := strings.TrimSpace(id)
+	idx := -1
+	for i, c := range s.categories {
+		if c.ID == key {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		return ErrNotFound
+	}
+
+	inUse := 0
+	for _, p := range s.products {
+		if p.CategoryID == key {
+			inUse++
+		}
+	}
+	if inUse > 0 {
+		return fmt.Errorf("%w: 该分类下仍有 %d 件商品，请先调整商品分类或删除相关商品", ErrCategoryInUse, inUse)
+	}
+
+	s.categories = append(s.categories[:idx], s.categories[idx+1:]...)
+	return nil
+}
+
 func (s *DemoStore) ListProducts(_ context.Context, filter models.ProductFilter) (*models.ProductListResult, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	q := strings.ToLower(strings.TrimSpace(filter.Search))
+	threshold := filter.LowStockThreshold
+	if threshold <= 0 {
+		threshold = LowStockThreshold
+	}
+
 	matched := make([]models.Product, 0, len(s.products))
 	for _, p := range s.products {
+		if !filter.IncludeAllStatuses {
+			if p.Status != "published" {
+				continue
+			}
+		} else if filter.Status != "" && p.Status != filter.Status {
+			continue
+		}
 		if filter.CategorySlug != "" && p.CategorySlug != filter.CategorySlug {
 			continue
 		}
 		if filter.FeaturedOnly && !p.Featured {
 			continue
 		}
+		if filter.LowStockOnly && p.Stock > threshold {
+			continue
+		}
 		if q != "" {
-			haystack := strings.ToLower(p.Name + " " + p.Summary + " " + p.Description + " " + p.CategoryName + " " + p.Material + " " + p.Origin)
+			haystack := strings.ToLower(p.Name + " " + p.Slug + " " + p.SKU + " " + p.Summary + " " + p.Description + " " + p.CategoryName + " " + p.Material + " " + p.Origin)
 			if !strings.Contains(haystack, q) {
 				continue
 			}
@@ -213,6 +438,13 @@ func (s *DemoStore) ListProducts(_ context.Context, filter models.ProductFilter)
 		sort.SliceStable(matched, func(i, j int) bool { return matched[i].Price < matched[j].Price })
 	case "price_desc":
 		sort.SliceStable(matched, func(i, j int) bool { return matched[i].Price > matched[j].Price })
+	case "stock_asc":
+		sort.SliceStable(matched, func(i, j int) bool {
+			if matched[i].Stock != matched[j].Stock {
+				return matched[i].Stock < matched[j].Stock
+			}
+			return matched[i].ID < matched[j].ID
+		})
 	case "newest":
 		sort.SliceStable(matched, func(i, j int) bool { return matched[i].CreatedAt.After(matched[j].CreatedAt) })
 	default:
@@ -271,12 +503,211 @@ func (s *DemoStore) GetProduct(_ context.Context, slugOrID string) (*models.Prod
 	defer s.mu.RUnlock()
 	key := strings.TrimSpace(slugOrID)
 	for _, p := range s.products {
-		if p.Slug == key || p.ID == key {
+		if (p.Slug == key || p.ID == key) && p.Status == "published" {
 			cp := p
 			return &cp, nil
 		}
 	}
 	return nil, ErrNotFound
+}
+
+func (s *DemoStore) GetProductByID(_ context.Context, id string) (*models.Product, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	key := strings.TrimSpace(id)
+	for _, p := range s.products {
+		if p.ID == key || p.Slug == key {
+			cp := p
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (s *DemoStore) CreateProduct(_ context.Context, input models.ProductInput) (*models.Product, error) {
+	clean, err := ValidateProductInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, existing := range s.products {
+		if strings.EqualFold(existing.Slug, clean.Slug) {
+			return nil, fmt.Errorf("%w: 商品标识（Slug）「%s」已存在", ErrConflict, clean.Slug)
+		}
+		if strings.EqualFold(existing.SKU, clean.SKU) {
+			return nil, fmt.Errorf("%w: SKU「%s」已存在", ErrConflict, clean.SKU)
+		}
+	}
+
+	var catName, catSlug string
+	if clean.CategoryID != "" {
+		foundCat := false
+		for _, c := range s.categories {
+			if c.ID == clean.CategoryID {
+				catName = c.Name
+				catSlug = c.Slug
+				foundCat = true
+				break
+			}
+		}
+		if !foundCat {
+			return nil, fmt.Errorf("%w: 所选分类不存在", ErrInvalidInput)
+		}
+	}
+
+	prod := models.Product{
+		ID:           strconv.Itoa(s.nextProdID),
+		Name:         clean.Name,
+		Slug:         clean.Slug,
+		SKU:          clean.SKU,
+		CategoryID:   clean.CategoryID,
+		CategoryName: catName,
+		CategorySlug: catSlug,
+		Price:        clean.Price,
+		ComparePrice: clean.ComparePrice,
+		Stock:        clean.Stock,
+		Summary:      clean.Summary,
+		Description:  clean.Description,
+		Material:     clean.Material,
+		Origin:       clean.Origin,
+		ImageURL:     clean.ImageURL,
+		Featured:     clean.Featured,
+		Status:       clean.Status,
+		AccentTone:   clean.AccentTone,
+		CreatedAt:    time.Now().UTC(),
+	}
+	s.nextProdID++
+	s.products = append([]models.Product{prod}, s.products...)
+	cp := prod
+	return &cp, nil
+}
+
+func (s *DemoStore) UpdateProduct(_ context.Context, id string, input models.ProductInput) (*models.Product, error) {
+	clean, err := ValidateProductInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := strings.TrimSpace(id)
+	idx := -1
+	for i, p := range s.products {
+		if p.ID == key {
+			idx = i
+		} else {
+			if strings.EqualFold(p.Slug, clean.Slug) {
+				return nil, fmt.Errorf("%w: 商品标识（Slug）「%s」已被其他商品占用", ErrConflict, clean.Slug)
+			}
+			if strings.EqualFold(p.SKU, clean.SKU) {
+				return nil, fmt.Errorf("%w: SKU「%s」已被其他商品占用", ErrConflict, clean.SKU)
+			}
+		}
+	}
+	if idx == -1 {
+		return nil, ErrNotFound
+	}
+
+	var catName, catSlug string
+	if clean.CategoryID != "" {
+		foundCat := false
+		for _, c := range s.categories {
+			if c.ID == clean.CategoryID {
+				catName = c.Name
+				catSlug = c.Slug
+				foundCat = true
+				break
+			}
+		}
+		if !foundCat {
+			return nil, fmt.Errorf("%w: 所选分类不存在", ErrInvalidInput)
+		}
+	}
+
+	p := &s.products[idx]
+	p.Name = clean.Name
+	p.Slug = clean.Slug
+	p.SKU = clean.SKU
+	p.CategoryID = clean.CategoryID
+	p.CategoryName = catName
+	p.CategorySlug = catSlug
+	p.Price = clean.Price
+	p.ComparePrice = clean.ComparePrice
+	p.Stock = clean.Stock
+	p.Summary = clean.Summary
+	p.Description = clean.Description
+	p.Material = clean.Material
+	p.Origin = clean.Origin
+	p.ImageURL = clean.ImageURL
+	p.Featured = clean.Featured
+	p.Status = clean.Status
+	p.AccentTone = clean.AccentTone
+
+	cp := *p
+	return &cp, nil
+}
+
+func (s *DemoStore) UpdateProductStock(_ context.Context, id string, stock int) error {
+	if stock < 0 {
+		return fmt.Errorf("%w: 库存不能为负数", ErrInvalidInput)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := strings.TrimSpace(id)
+	for i := range s.products {
+		if s.products[i].ID == key {
+			s.products[i].Stock = stock
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *DemoStore) UpdateProductStatus(_ context.Context, id string, status string) error {
+	cleanStatus, err := NormalizeProductStatus(status)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := strings.TrimSpace(id)
+	for i := range s.products {
+		if s.products[i].ID == key {
+			s.products[i].Status = cleanStatus
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *DemoStore) SetProductFeatured(_ context.Context, id string, featured bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := strings.TrimSpace(id)
+	for i := range s.products {
+		if s.products[i].ID == key {
+			s.products[i].Featured = featured
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *DemoStore) DeleteProduct(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := strings.TrimSpace(id)
+	for i := range s.products {
+		if s.products[i].ID == key {
+			s.products = append(s.products[:i], s.products[i+1:]...)
+			return nil
+		}
+	}
+	return ErrNotFound
 }
 
 func (s *DemoStore) CreateOrder(_ context.Context, input models.CreateOrderInput) (*models.Order, error) {
@@ -298,7 +729,7 @@ func (s *DemoStore) CreateOrder(_ context.Context, input models.CreateOrderInput
 	for _, item := range input.Items {
 		foundIdx := -1
 		for i := range s.products {
-			if s.products[i].ID == item.ProductID || s.products[i].Slug == item.ProductID {
+			if (s.products[i].ID == item.ProductID || s.products[i].Slug == item.ProductID) && s.products[i].Status == "published" {
 				foundIdx = i
 				break
 			}
@@ -374,12 +805,59 @@ func (s *DemoStore) GetOrderByNumber(_ context.Context, orderNo string) (*models
 }
 
 func (s *DemoStore) ListOrders(_ context.Context, limit int) ([]models.Order, error) {
+	return s.ListOrdersFiltered(context.Background(), models.OrderFilter{Limit: limit})
+}
+
+func (s *DemoStore) ListOrdersFiltered(_ context.Context, filter models.OrderFilter) ([]models.Order, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if limit <= 0 || limit > len(s.orders) {
-		limit = len(s.orders)
+
+	statusFilter := strings.ToLower(strings.TrimSpace(filter.Status))
+	q := strings.ToLower(strings.TrimSpace(filter.Search))
+	matched := make([]models.Order, 0, len(s.orders))
+	for _, o := range s.orders {
+		if statusFilter != "" && !strings.EqualFold(o.Status, statusFilter) {
+			continue
+		}
+		if q != "" {
+			haystack := strings.ToLower(o.OrderNo + " " + o.CustomerName + " " + o.CustomerPhone + " " + o.CustomerEmail + " " + o.ShippingAddress)
+			if !strings.Contains(haystack, q) {
+				continue
+			}
+		}
+		matched = append(matched, o)
 	}
-	out := make([]models.Order, limit)
-	copy(out, s.orders[:limit])
+
+	limit := filter.Limit
+	if limit > 0 && limit < len(matched) {
+		matched = matched[:limit]
+	}
+	out := make([]models.Order, len(matched))
+	copy(out, matched)
 	return out, nil
+}
+
+func (s *DemoStore) UpdateOrderStatus(_ context.Context, orderNo string, status string) (*models.Order, error) {
+	cleanStatus, err := NormalizeOrderStatus(status)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := strings.TrimSpace(orderNo)
+	for i := range s.orders {
+		if strings.EqualFold(s.orders[i].OrderNo, key) || s.orders[i].ID == key {
+			s.orders[i].Status = cleanStatus
+			cp := s.orders[i]
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (s *DemoStore) GetDashboardStats(_ context.Context) (*models.DashboardStats, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return ComputeDashboardStats(s.categories, s.products, s.orders, LowStockThreshold), nil
 }

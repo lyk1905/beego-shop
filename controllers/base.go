@@ -279,7 +279,9 @@ func httpStatusForError(err error) int {
 	switch {
 	case errors.Is(err, service.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, service.ErrInsufficientStock), errors.Is(err, service.ErrInvalidOrder):
+	case errors.Is(err, service.ErrConflict), errors.Is(err, service.ErrCategoryInUse):
+		return http.StatusConflict
+	case errors.Is(err, service.ErrInsufficientStock), errors.Is(err, service.ErrInvalidOrder), errors.Is(err, service.ErrInvalidInput):
 		return http.StatusBadRequest
 	default:
 		return http.StatusBadGateway
