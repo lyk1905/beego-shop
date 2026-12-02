@@ -254,3 +254,132 @@ func TestClientOrdersCRUD(t *testing.T) {
 		t.Fatalf("UpdateProductStock failed: %v", err)
 	}
 }
+
+func TestClientAdminCRUD(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/items/categories":
+			if r.URL.Query().Get("filter[status][_eq]") != "" {
+				t.Errorf("ListAllCategories should not filter by status, got %q", r.URL.Query().Get("filter[status][_eq]"))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]any{
+					{"id": 1, "name": "茶器", "slug": "tea-ware", "sort": 1, "status": "published"},
+					{"id": 2, "name": "隐藏分类", "slug": "hidden", "sort": 2, "status": "draft"},
+				},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/items/categories":
+			var body CategoryPayload
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{"id": 5, "name": body.Name, "slug": body.Slug, "sort": body.Sort, "status": body.Status},
+			})
+		case r.Method == http.MethodPatch && r.URL.Path == "/items/categories/5":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{"id": 5, "name": "木作器物", "slug": "woodcraft", "sort": 10, "status": "published"},
+			})
+		case r.Method == http.MethodDelete && r.URL.Path == "/items/categories/5":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/items/products":
+			q := r.URL.Query()
+			if q.Get("filter[status][_eq]") != "draft" {
+				t.Errorf("expected draft status filter, got %q", q.Get("filter[status][_eq]"))
+			}
+			if q.Get("filter[stock][_lte]") != "5" {
+				t.Errorf("expected low stock filter <=5, got %q", q.Get("filter[stock][_lte]"))
+			}
+			if q.Get("sort") != "stock,id" {
+				t.Errorf("expected sort=stock,id, got %q", q.Get("sort"))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]any{
+					{"id": 201, "name": "草稿商品", "slug": "draft-item", "sku": "NX-D-1", "price": "99.00", "stock": 2, "status": "draft"},
+				},
+				"meta": map[string]any{"filter_count": 1, "total_count": 1},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/items/products":
+			var body ProductPayload
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{"id": 301, "name": body.Name, "slug": body.Slug, "sku": body.SKU, "price": body.Price, "stock": body.Stock, "status": body.Status},
+			})
+		case r.Method == http.MethodPatch && r.URL.Path == "/items/products/301":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{"id": 301, "name": "更新后商品", "slug": "new-item", "sku": "NX-301", "price": "188.00", "stock": 12, "status": "draft"},
+			})
+		case r.Method == http.MethodDelete && r.URL.Path == "/items/products/301":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/items/orders":
+			if r.URL.Query().Get("filter[status][_eq]") != "paid" {
+				t.Errorf("expected filter status=paid, got %q", r.URL.Query().Get("filter[status][_eq]"))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]any{
+					{"id": 50, "order_no": "NX-20261201-AAA111", "customer_name": "林清和", "status": "paid", "total_amount": "268.00"},
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/items/order_items":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+		case r.Method == http.MethodPatch && r.URL.Path == "/items/orders/50":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{"id": 50, "order_no": "NX-20261201-AAA111", "status": body["status"], "total_amount": "268.00"},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client := NewClient(Options{BaseURL: srv.URL, Token: "tok"})
+	ctx := context.Background()
+
+	cats, err := client.ListAllCategories(ctx)
+	if err != nil || len(cats) != 2 {
+		t.Fatalf("ListAllCategories failed: len=%d err=%v", len(cats), err)
+	}
+	createdCat, err := client.CreateCategory(ctx, CategoryPayload{Name: "木作", Slug: "woodcraft", Sort: 5, Status: "published"})
+	if err != nil || string(createdCat.ID) != "5" {
+		t.Fatalf("CreateCategory failed: %+v err=%v", createdCat, err)
+	}
+	updatedCat, err := client.UpdateCategory(ctx, "5", map[string]any{"name": "木作器物", "sort": 10})
+	if err != nil || updatedCat.Name != "木作器物" {
+		t.Fatalf("UpdateCategory failed: %+v err=%v", updatedCat, err)
+	}
+	if err := client.DeleteCategory(ctx, "5"); err != nil {
+		t.Fatalf("DeleteCategory failed: %v", err)
+	}
+
+	prods, total, err := client.ListProducts(ctx, ProductQuery{
+		IncludeAllStatuses: true,
+		Status:             "draft",
+		LowStockOnly:       true,
+		LowStockThreshold:  5,
+		Sort:               "stock_asc",
+	})
+	if err != nil || total != 1 || len(prods) != 1 {
+		t.Fatalf("ListProducts admin query failed: total=%d len=%d err=%v", total, len(prods), err)
+	}
+
+	createdProd, err := client.CreateProduct(ctx, ProductPayload{Name: "新茶杯", Slug: "new-item", SKU: "NX-301", Price: 168, Stock: 10, Status: "published"})
+	if err != nil || string(createdProd.ID) != "301" {
+		t.Fatalf("CreateProduct failed: %+v err=%v", createdProd, err)
+	}
+	updatedProd, err := client.UpdateProduct(ctx, "301", map[string]any{"status": "draft"})
+	if err != nil || updatedProd.Status != "draft" {
+		t.Fatalf("UpdateProduct failed: %+v err=%v", updatedProd, err)
+	}
+	if err := client.DeleteProduct(ctx, "301"); err != nil {
+		t.Fatalf("DeleteProduct failed: %v", err)
+	}
+
+	orders, err := client.ListOrdersFiltered(ctx, OrderQuery{Status: "paid", Limit: 10})
+	if err != nil || len(orders) != 1 || orders[0].Status != "paid" {
+		t.Fatalf("ListOrdersFiltered failed: %+v err=%v", orders, err)
+	}
+	updatedOrder, err := client.UpdateOrderStatus(ctx, "50", "shipped")
+	if err != nil || updatedOrder.Status != "shipped" {
+		t.Fatalf("UpdateOrderStatus failed: %+v err=%v", updatedOrder, err)
+	}
+}

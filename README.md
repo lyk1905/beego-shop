@@ -6,6 +6,7 @@
 
 - **双模式运行**：配置 `DIRECTUS_URL` 后自动对接 Directus REST API；未配置 Directus 时默认启用内置演示数据模式，支持零外部依赖本地体验与测试。
 - **完整电商链路**：首页精选、分类浏览、关键词搜索、排序分页、商品详情、Session 购物袋（表单与 AJAX）、结账核验库存与价格、订单确认与订单查询。
+- **内置电商管理后台（`/admin`）**：支持 Directus 与演示模式双向同步；提供管理员登录鉴权（Session 保护中间件）、运营仪表盘（GMV、在售/下架统计、低库存预警与快捷补货、最近订单）、商品管理（增删改查、搜索筛选、快速上下架、库存调整、精选开关）、分类管理（增删改、排序权重、删除保护）与订单管理（状态筛选、明细查看、状态流转）。
 - **Directus 认证与类型兼容**：支持静态 `DIRECTUS_TOKEN` 及账号密码登录自动续期（401 自动重登重试），内置兼容自增整数/UUID、MySQL `DECIMAL` 字符串数值、`0/1` 布尔值与展开/外键分类引用的解析器。
 - **独立构建与容器部署**：提供多阶段 `Dockerfile`、`docker-compose.yml`（内置 Directus 11 与可选 MySQL 8 profile）、`Makefile` 与 GitHub Actions CI。
 
@@ -23,29 +24,35 @@
 │   ├── cart.go                 # 购物车页面及增删改清空操作（表单 + AJAX）
 │   ├── checkout.go             # 结账页与下单提交流程
 │   ├── order.go                # 订单列表与订单确认详情页
-│   └── api.go                  # /api/v1/* RESTful JSON 接口
+│   ├── api.go                  # /api/v1/* RESTful JSON 接口
+│   ├── admin_auth.go           # 管理员登录/退出、Session 保护中间件与后台基类
+│   ├── admin_dashboard.go      # 后台运营仪表盘（/admin）
+│   ├── admin_product.go        # 后台商品增删改查、上下架、库存与精选管理
+│   ├── admin_category.go       # 后台分类增删改与排序管理
+│   └── admin_order.go          # 后台订单筛选、明细查看与状态流转
 ├── directus/
 │   ├── bootstrap.sh            # Directus 集合与示例商品初始化脚本
 │   └── schema.sql              # MySQL 兼容参考 DDL（categories/products/orders/order_items）
 ├── internal/
 │   ├── config/config.go        # 环境变量与 app.conf 配置加载
 │   ├── directus/
-│   │   ├── client.go           # Directus REST API 客户端（Token / 登录自动续期）
+│   │   ├── client.go           # Directus REST API 客户端（Token / 登录自动续期 + 全量 CRUD）
 │   │   ├── types.go            # 兼容 Directus/MySQL 字段类型的结构定义
 │   │   └── client_test.go      # Directus 客户端单元测试（httptest mock）
-│   ├── models/models.go        # 领域模型（Category/Product/Cart/Order）
+│   ├── models/models.go        # 领域模型（Category/Product/Cart/Order/DashboardStats）
 │   └── service/
-│       ├── store.go            # Store 接口、运费/价格计算、订单校验与工厂
+│       ├── store.go            # Store 接口、运费/价格计算、数据校验与仪表盘统计
 │       ├── directus_store.go   # Directus 后端适配器
 │       ├── demo_store.go       # 内置内存演示存储
 │       └── store_test.go       # 业务层单元测试
 ├── routers/
-│   └── router.go               # Beego 路由注册与自定义模板函数
+│   └── router.go               # Beego 路由注册、后台鉴权中间件与模板函数
 ├── static/
-│   ├── css/style.css           # 响应式前端样式
+│   ├── css/style.css           # 前台响应式样式
+│   ├── css/admin.css           # 管理后台控制台样式
 │   └── js/app.js               # 数量步进器、AJAX 加入购物袋与 Toast 提示
-├── views/                      # Beego HTML 模板
-├── app_test.go                 # 全链路集成测试（SSR + Session 购物车 + 结账 + JSON API）
+├── views/                      # Beego HTML 模板（含 views/admin/ 后台模板）
+├── app_test.go                 # 全链路集成测试（前台 + 后台鉴权与 CRUD + JSON API）
 ├── Dockerfile                  # 多阶段 Go 应用镜像构建文件
 ├── docker-compose.yml          # Directus 11 + beego-shop（+ 可选 MySQL 8）编排
 ├── Makefile                    # 常用构建、测试与部署命令
@@ -74,7 +81,9 @@ go run .
 make run
 ```
 
-启动后访问：<http://127.0.0.1:8080>
+启动后访问：
+- 前台商城：<http://127.0.0.1:8080>
+- 管理后台：<http://127.0.0.1:8080/admin>（开发默认账号 `admin` / 密码 `admin123`）
 
 ### 方式二：连接已有的 Directus 实例
 
@@ -155,6 +164,8 @@ docker compose up -d --build beego-shop
 | `DIRECTUS_EMAIL` | 空 | Directus 登录邮箱（未配置 Token 时自动登录续期） |
 | `DIRECTUS_PASSWORD` | 空 | Directus 登录密码 |
 | `DIRECTUS_TIMEOUT` | `10s` | Directus 请求超时时间 |
+| `ADMIN_USERNAME` | `admin` | 管理后台（`/admin`）登录账号（生产环境请务必修改） |
+| `ADMIN_PASSWORD` | `admin123` | 管理后台（`/admin`）登录密码（生产环境请务必修改） |
 
 ## Directus 集合映射
 
@@ -178,6 +189,15 @@ docker compose up -d --build beego-shop
 - `GET /cart`、`POST /cart/add|update|remove|clear`：购物车管理
 - `GET/POST /checkout`：填写收货信息、服务端核验库存与价格并下单
 - `GET /orders`、`GET /orders/:order_no`：订单列表与订单确认页
+
+### 管理后台页面 (`/admin`)
+- `GET/POST /admin/login`、`POST /admin/logout`：管理员登录与安全退出（Session 保护中间件拦截所有未登录的 `/admin` 与 `/admin/*` 请求）
+- `GET /admin`：运营仪表盘（有效总销售额 GMV、商品总数与在售/下架分布、低库存预警及一键补货、订单状态分布与最近订单）
+- `GET /admin/products`：商品管理列表（支持关键词、分类、状态、低库存预警筛选与排序分页）
+- `GET /admin/products/new`、`POST /admin/products`、`GET /admin/products/:id/edit`、`POST /admin/products/:id`：新增与编辑商品
+- `POST /admin/products/:id/status|stock|featured|delete`：快速上下架、库存调整、精选推荐开关与删除商品
+- `GET /admin/categories`、`GET/POST /admin/categories/new`、`GET/POST /admin/categories/:id/edit`、`POST /admin/categories/:id/sort|delete`：分类增删改与排序管理
+- `GET /admin/orders`、`GET /admin/orders/:order_no`、`POST /admin/orders/:order_no/status`：订单按状态筛选、明细查看与状态流转（`pending` / `confirmed` / `paid` / `shipped` / `completed` / `cancelled`）
 
 ### JSON API (`/api/v1`)
 - `GET /api/v1/health`：服务与 Directus 连通性检查

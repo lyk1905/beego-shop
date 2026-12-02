@@ -3,6 +3,7 @@ package routers
 import (
 	"fmt"
 	"html/template"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,8 @@ func RegisterTemplateFuncs() {
 	})
 	_ = web.AddFuncMap("orderStatusLabel", func(status string) string {
 		switch status {
+		case "pending":
+			return "待处理"
 		case "confirmed":
 			return "已确认"
 		case "paid":
@@ -53,6 +56,61 @@ func RegisterTemplateFuncs() {
 			return "待处理"
 		}
 	})
+	_ = web.AddFuncMap("productStatusLabel", func(status string) string {
+		switch status {
+		case "published":
+			return "在售"
+		case "draft":
+			return "已下架"
+		case "archived":
+			return "已归档"
+		default:
+			return status
+		}
+	})
+	_ = web.AddFuncMap("categoryStatusLabel", func(status string) string {
+		switch status {
+		case "published":
+			return "显示中"
+		case "draft":
+			return "已隐藏"
+		default:
+			return status
+		}
+	})
+	_ = web.AddFuncMap("statusBadgeClass", func(status string) string {
+		switch status {
+		case "published", "completed", "paid":
+			return "badge-success"
+		case "shipped", "confirmed":
+			return "badge-info"
+		case "pending", "draft":
+			return "badge-warn"
+		case "cancelled", "archived":
+			return "badge-muted"
+		default:
+			return "badge-muted"
+		}
+	})
+	_ = web.AddFuncMap("accentToneLabel", func(tone string) string {
+		switch tone {
+		case "celadon":
+			return "青瓷绿 (celadon)"
+		case "porcelain":
+			return "素白瓷 (porcelain)"
+		case "clay":
+			return "朱泥棕 (clay)"
+		case "linen":
+			return "原苎麻 (linen)"
+		case "amber":
+			return "琥珀暖 (amber)"
+		case "ink":
+			return "墨青灰 (ink)"
+		default:
+			return "素石灰 (stone)"
+		}
+	})
+	_ = web.AddFuncMap("hasPrefix", strings.HasPrefix)
 	_ = web.AddFuncMap("add", func(a, b int) int { return a + b })
 	_ = web.AddFuncMap("sub", func(a, b int) int { return a - b })
 	_ = web.AddFuncMap("seq", func(n int) []int {
@@ -138,5 +196,33 @@ func Register() {
 		web.Router("/api/v1/cart/items/:product_id", &controllers.APIController{}, "put:UpdateCartItem;delete:RemoveCartItem")
 		web.Router("/api/v1/orders", &controllers.APIController{}, "post:CreateOrder")
 		web.Router("/api/v1/orders/:order_no", &controllers.APIController{}, "get:OrderDetail")
+
+		// Admin session authentication middleware & routes
+		web.InsertFilter("/admin", web.BeforeRouter, controllers.AdminAuthFilter)
+		web.InsertFilter("/admin/*", web.BeforeRouter, controllers.AdminAuthFilter)
+
+		web.Router("/admin/login", &controllers.AdminAuthController{}, "get:LoginPage;post:LoginSubmit")
+		web.Router("/admin/logout", &controllers.AdminAuthController{}, "post:Logout;get:Logout")
+		web.Router("/admin", &controllers.AdminDashboardController{}, "get:Index")
+
+		web.Router("/admin/products", &controllers.AdminProductController{}, "get:List;post:Create")
+		web.Router("/admin/products/new", &controllers.AdminProductController{}, "get:NewForm")
+		web.Router("/admin/products/:id/edit", &controllers.AdminProductController{}, "get:EditForm")
+		web.Router("/admin/products/:id/status", &controllers.AdminProductController{}, "post:UpdateStatus")
+		web.Router("/admin/products/:id/stock", &controllers.AdminProductController{}, "post:UpdateStock")
+		web.Router("/admin/products/:id/featured", &controllers.AdminProductController{}, "post:ToggleFeatured")
+		web.Router("/admin/products/:id/delete", &controllers.AdminProductController{}, "post:Delete")
+		web.Router("/admin/products/:id", &controllers.AdminProductController{}, "post:Update")
+
+		web.Router("/admin/categories", &controllers.AdminCategoryController{}, "get:List;post:Create")
+		web.Router("/admin/categories/new", &controllers.AdminCategoryController{}, "get:NewForm")
+		web.Router("/admin/categories/:id/edit", &controllers.AdminCategoryController{}, "get:EditForm")
+		web.Router("/admin/categories/:id/sort", &controllers.AdminCategoryController{}, "post:UpdateSort")
+		web.Router("/admin/categories/:id/delete", &controllers.AdminCategoryController{}, "post:Delete")
+		web.Router("/admin/categories/:id", &controllers.AdminCategoryController{}, "post:Update")
+
+		web.Router("/admin/orders", &controllers.AdminOrderController{}, "get:List")
+		web.Router("/admin/orders/:order_no/status", &controllers.AdminOrderController{}, "post:UpdateStatus")
+		web.Router("/admin/orders/:order_no", &controllers.AdminOrderController{}, "get:Detail")
 	})
 }

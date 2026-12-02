@@ -23,6 +23,7 @@
         <a href="/categories/{{.Slug}}" class="nav-link">{{.Name}}</a>
         {{end}}
         <a href="/orders" class="nav-link {{if eq .CurrentPath "/orders"}}is-active{{end}}">订单查询</a>
+        <a href="/admin" class="nav-link">管理后台</a>
       </nav>
 
       <div class="header-actions">
@@ -63,6 +64,7 @@
         <a href="/products">商品目录</a>
         <a href="/cart">购物车</a>
         <a href="/orders">订单查询</a>
+        <a href="/admin">管理后台</a>
         <a href="/api/v1/health" target="_blank" rel="noopener">API 健康检查</a>
       </div>
     </div>

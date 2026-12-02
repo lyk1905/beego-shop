@@ -4,12 +4,41 @@ import "time"
 
 // Category represents a product category in the storefront and Directus.
 type Category struct {
-	ID          string `json:"id"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Slug         string `json:"slug"`
+	Description  string `json:"description"`
+	Sort         int    `json:"sort"`
+	Status       string `json:"status"`
+	ProductCount int    `json:"product_count,omitempty"`
+}
+
+// CategoryInput captures admin form/API fields for creating or updating a category.
+type CategoryInput struct {
 	Name        string `json:"name"`
 	Slug        string `json:"slug"`
 	Description string `json:"description"`
 	Sort        int    `json:"sort"`
 	Status      string `json:"status"`
+}
+
+// ProductInput captures admin form/API fields for creating or updating a product.
+type ProductInput struct {
+	Name         string  `json:"name"`
+	Slug         string  `json:"slug"`
+	SKU          string  `json:"sku"`
+	CategoryID   string  `json:"category_id"`
+	Price        float64 `json:"price"`
+	ComparePrice float64 `json:"compare_price"`
+	Stock        int     `json:"stock"`
+	Summary      string  `json:"summary"`
+	Description  string  `json:"description"`
+	Material     string  `json:"material"`
+	Origin       string  `json:"origin"`
+	ImageURL     string  `json:"image_url"`
+	Featured     bool    `json:"featured"`
+	Status       string  `json:"status"`
+	AccentTone   string  `json:"accent_tone"`
 }
 
 // Product represents an e-commerce product.
@@ -48,12 +77,44 @@ func (p Product) HasDiscount() bool {
 
 // ProductFilter describes list filtering, search, sorting, and pagination.
 type ProductFilter struct {
-	CategorySlug string
-	Search       string
-	Sort         string // "default", "price_asc", "price_desc", "newest"
-	FeaturedOnly bool
-	Page         int
-	Limit        int
+	CategorySlug       string
+	Search             string
+	Sort               string // "default", "price_asc", "price_desc", "newest", "stock_asc"
+	FeaturedOnly       bool
+	IncludeAllStatuses bool
+	Status             string // "", "published", "draft", "archived" (used when IncludeAllStatuses is true)
+	LowStockOnly       bool
+	LowStockThreshold  int
+	Page               int
+	Limit              int
+}
+
+// OrderFilter describes filtering options for admin order listing.
+type OrderFilter struct {
+	Status string
+	Search string
+	Limit  int
+}
+
+// DashboardStats summarizes key operational KPIs for the admin console.
+type DashboardStats struct {
+	TotalProducts     int       `json:"total_products"`
+	PublishedProducts int       `json:"published_products"`
+	DraftProducts     int       `json:"draft_products"`
+	TotalCategories   int       `json:"total_categories"`
+	LowStockThreshold int       `json:"low_stock_threshold"`
+	LowStockCount     int       `json:"low_stock_count"`
+	OutOfStockCount   int       `json:"out_of_stock_count"`
+	LowStockProducts  []Product `json:"low_stock_products"`
+	TotalOrders       int       `json:"total_orders"`
+	ValidOrders       int       `json:"valid_orders"`
+	PendingOrders     int       `json:"pending_orders"`
+	PaidOrders        int       `json:"paid_orders"`
+	ShippedOrders     int       `json:"shipped_orders"`
+	CompletedOrders   int       `json:"completed_orders"`
+	CancelledOrders   int       `json:"cancelled_orders"`
+	TotalRevenue      float64   `json:"total_revenue"`
+	RecentOrders      []Order   `json:"recent_orders"`
 }
 
 // ProductListResult holds a paginated list of products.

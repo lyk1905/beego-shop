@@ -8,7 +8,7 @@ import (
 	"github.com/beego/beego/v2/server/web"
 )
 
-// Config holds runtime settings for the storefront and Directus integration.
+// Config holds runtime settings for the storefront, admin panel, and Directus integration.
 type Config struct {
 	AppName           string
 	DataSource        string // "auto", "directus", or "demo"
@@ -18,6 +18,8 @@ type Config struct {
 	DirectusEmail     string
 	DirectusPassword  string
 	DirectusTimeout   time.Duration
+	AdminUsername     string
+	AdminPassword     string
 }
 
 // Load reads configuration from environment variables with fallback to Beego app.conf.
@@ -31,6 +33,8 @@ func Load() Config {
 		DirectusEmail:     getSetting("DIRECTUS_EMAIL", "directus_email", ""),
 		DirectusPassword:  getSetting("DIRECTUS_PASSWORD", "directus_password", ""),
 		DirectusTimeout:   10 * time.Second,
+		AdminUsername:     getSetting("ADMIN_USERNAME", "admin_username", "admin"),
+		AdminPassword:     getSetting("ADMIN_PASSWORD", "admin_password", "admin123"),
 	}
 
 	if cfg.DirectusPublicURL == "" {
