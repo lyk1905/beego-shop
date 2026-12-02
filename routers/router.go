@@ -197,12 +197,16 @@ func Register() {
 		web.Router("/api/v1/orders", &controllers.APIController{}, "post:CreateOrder")
 		web.Router("/api/v1/orders/:order_no", &controllers.APIController{}, "get:OrderDetail")
 
+		// Global security headers and CSRF protection
+		web.InsertFilter("*", web.BeforeRouter, controllers.SecurityHeadersFilter)
+		web.InsertFilter("*", web.BeforeRouter, controllers.CSRFProtectFilter)
+
 		// Admin session authentication middleware & routes
 		web.InsertFilter("/admin", web.BeforeRouter, controllers.AdminAuthFilter)
 		web.InsertFilter("/admin/*", web.BeforeRouter, controllers.AdminAuthFilter)
 
 		web.Router("/admin/login", &controllers.AdminAuthController{}, "get:LoginPage;post:LoginSubmit")
-		web.Router("/admin/logout", &controllers.AdminAuthController{}, "post:Logout;get:Logout")
+		web.Router("/admin/logout", &controllers.AdminAuthController{}, "post:Logout")
 		web.Router("/admin", &controllers.AdminDashboardController{}, "get:Index")
 
 		web.Router("/admin/products", &controllers.AdminProductController{}, "get:List;post:Create")

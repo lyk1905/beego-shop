@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"beego-shop/internal/models"
+	"beego-shop/internal/service"
 )
 
 // APIController exposes RESTful JSON endpoints under /api/v1/*.
@@ -27,11 +28,11 @@ func (c *APIController) Health() {
 	ctx, cancel := c.reqContext()
 	defer cancel()
 	health := GetStore().Health(ctx)
-	status := http.StatusOK
 	if health.Status != "ok" {
-		status = http.StatusServiceUnavailable
+		c.writeJSON(http.StatusServiceUnavailable, map[string]string{"status": "degraded"})
+		return
 	}
-	c.writeJSON(status, health)
+	c.writeJSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (c *APIController) Categories() {
@@ -39,7 +40,7 @@ func (c *APIController) Categories() {
 	defer cancel()
 	categories, err := GetStore().ListCategories(ctx)
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	c.writeJSON(http.StatusOK, map[string]any{"data": categories})
@@ -50,7 +51,16 @@ func (c *APIController) Products() {
 	defer cancel()
 
 	page, _ := c.GetInt("page", 1)
+	if page < 1 {
+		page = 1
+	}
 	limit, _ := c.GetInt("limit", 12)
+	if limit < 1 {
+		limit = 12
+	}
+	if limit > 100 {
+		limit = 100
+	}
 	featured := strings.EqualFold(c.GetString("featured"), "true")
 
 	result, err := GetStore().ListProducts(ctx, models.ProductFilter{
@@ -62,7 +72,7 @@ func (c *APIController) Products() {
 		Limit:        limit,
 	})
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	c.writeJSON(http.StatusOK, result)
@@ -75,7 +85,7 @@ func (c *APIController) ProductDetail() {
 	slugOrID := strings.TrimSpace(c.Ctx.Input.Param(":slug"))
 	prod, err := GetStore().GetProduct(ctx, slugOrID)
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	c.writeJSON(http.StatusOK, map[string]any{"data": prod})
@@ -102,10 +112,14 @@ func (c *APIController) AddCartItem() {
 	if body.Quantity <= 0 {
 		body.Quantity = 1
 	}
+	if body.Quantity > service.MaxOrderItemQuantity {
+		c.writeJSON(http.StatusBadRequest, map[string]any{"error": "单件商品购买数量超出上限"})
+		return
+	}
 
 	cart, _, err := c.addToCart(ctx, body.ProductID, body.Quantity)
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	c.writeJSON(http.StatusOK, map[string]any{"data": cart})
@@ -123,10 +137,14 @@ func (c *APIController) UpdateCartItem() {
 		c.writeJSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON request body"})
 		return
 	}
+	if body.Quantity > service.MaxOrderItemQuantity {
+		c.writeJSON(http.StatusBadRequest, map[string]any{"error": "单件商品购买数量超出上限"})
+		return
+	}
 
 	cart, err := c.updateCartItem(ctx, productID, body.Quantity)
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	c.writeJSON(http.StatusOK, map[string]any{"data": cart})
@@ -165,7 +183,7 @@ func (c *APIController) CreateOrder() {
 
 	order, err := GetStore().CreateOrder(ctx, input)
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	if usedSessionCart {
@@ -181,7 +199,7 @@ func (c *APIController) OrderDetail() {
 	orderNo := strings.TrimSpace(c.Ctx.Input.Param(":order_no"))
 	order, err := GetStore().GetOrderByNumber(ctx, orderNo)
 	if err != nil {
-		c.writeJSON(httpStatusForError(err), map[string]any{"error": err.Error()})
+		c.writeJSON(httpStatusForError(err), map[string]any{"error": publicErrorMessage(err)})
 		return
 	}
 	c.writeJSON(http.StatusOK, map[string]any{"data": order})

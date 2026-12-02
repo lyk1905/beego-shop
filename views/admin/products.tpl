@@ -80,6 +80,7 @@
           </td>
           <td>
             <form action="/admin/products/{{.ID}}/stock" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
               <input type="hidden" name="return_to" value="{{$.CurrentURI}}">
               <input type="number" name="stock" value="{{.Stock}}" min="0" class="inline-num-input" aria-label="调整库存">
               <button type="submit" class="btn btn-ghost btn-xs">保存</button>
@@ -95,6 +96,7 @@
           </td>
           <td>
             <form action="/admin/products/{{.ID}}/featured" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
               <input type="hidden" name="return_to" value="{{$.CurrentURI}}">
               <input type="hidden" name="featured" value="{{if .Featured}}false{{else}}true{{end}}">
               <button type="submit" class="btn {{if .Featured}}btn-accent{{else}}btn-ghost{{end}} btn-xs">
@@ -105,6 +107,7 @@
           <td>
             <div class="action-group">
               <form action="/admin/products/{{.ID}}/status" method="post" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
                 <input type="hidden" name="return_to" value="{{$.CurrentURI}}">
                 {{if eq .Status "published"}}
                 <input type="hidden" name="status" value="draft">
@@ -116,6 +119,7 @@
               </form>
               <a href="/admin/products/{{.ID}}/edit" class="btn btn-ghost btn-xs">编辑</a>
               <form action="/admin/products/{{.ID}}/delete" method="post" class="inline-form" onsubmit="return confirm('确认删除商品「{{.Name}}」？此操作不可撤销。');">
+                <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
                 <input type="hidden" name="return_to" value="{{$.CurrentURI}}">
                 <button type="submit" class="btn btn-danger-outline btn-xs">删除</button>
               </form>

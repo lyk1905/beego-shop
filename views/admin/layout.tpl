@@ -46,6 +46,7 @@
           <strong class="mono">{{.AdminUser}}</strong>
         </div>
         <form action="/admin/logout" method="post">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
           <button type="submit" class="sidebar-logout-btn">退出登录</button>
         </form>
       </div>
@@ -55,9 +56,6 @@
       <header class="admin-topbar">
         <div class="topbar-title-group">
           <h1>{{.SectionTitle}}</h1>
-          <span class="source-pill source-{{.DataSource}}">
-            {{if eq .DataSource "directus"}}Directus 已接入{{else}}演示数据模式{{end}}
-          </span>
         </div>
         <div class="topbar-actions">
           <a href="/admin/products/new" class="btn btn-primary btn-sm">+ 新增商品</a>

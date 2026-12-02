@@ -15,6 +15,7 @@
 
     <div class="checkout-layout">
       <form action="/checkout" method="post" class="checkout-form card">
+        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
         <h2>收货人信息</h2>
 
         <div class="form-grid">

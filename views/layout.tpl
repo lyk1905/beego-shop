@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
   <title>{{.PageTitle}}</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
@@ -11,9 +12,6 @@
     <div class="container header-inner">
       <div class="brand-group">
         <a href="/" class="brand-logo">{{.AppName}}</a>
-        <span class="source-pill source-{{.DataSource}}">
-          {{if eq .DataSource "directus"}}Directus 已接入{{else}}演示数据模式{{end}}
-        </span>
       </div>
 
       <nav class="main-nav" aria-label="主导航">
@@ -23,7 +21,6 @@
         <a href="/categories/{{.Slug}}" class="nav-link">{{.Name}}</a>
         {{end}}
         <a href="/orders" class="nav-link {{if eq .CurrentPath "/orders"}}is-active{{end}}">订单查询</a>
-        <a href="/admin" class="nav-link">管理后台</a>
       </nav>
 
       <div class="header-actions">
@@ -57,15 +54,14 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <p class="footer-brand">{{.AppName}} · Go Beego + Directus</p>
-        <p class="footer-note">满 {{formatPrice .FreeShippingThreshold}} 包邮 · 支持 Directus Headless CMS 实时商品与订单管理</p>
+        <p class="footer-brand">{{.AppName}} · 东方日常器物生活馆</p>
+        <p class="footer-note">全场满 {{formatPrice .FreeShippingThreshold}} 免运费 · 48 小时内发货 · 7 天无忧退换</p>
       </div>
       <div class="footer-links">
         <a href="/products">商品目录</a>
         <a href="/cart">购物车</a>
         <a href="/orders">订单查询</a>
         <a href="/admin">管理后台</a>
-        <a href="/api/v1/health" target="_blank" rel="noopener">API 健康检查</a>
       </div>
     </div>
   </footer>

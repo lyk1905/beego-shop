@@ -6,7 +6,7 @@ BIN_DIR := bin
 help:
 	@echo "Available targets:"
 	@echo "  make build         Build standalone binary into $(BIN_DIR)/$(APP_NAME)"
-	@echo "  make run           Run storefront locally (defaults to demo mode)"
+	@echo "  make run           Run storefront using environment configuration"
 	@echo "  make vet           Run go vet ./..."
 	@echo "  make test          Run go test ./..."
 	@echo "  make test-race     Run go test -v -race ./..."

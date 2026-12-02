@@ -10,6 +10,7 @@
 
     <div class="action-group">
       <form action="/admin/orders/{{.Order.OrderNo}}/status" method="post" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
         <input type="hidden" name="return_to" value="/admin/orders/{{.Order.OrderNo}}">
         <select name="status" class="inline-select" aria-label="更新订单状态">
           {{$cur := .Order.Status}}

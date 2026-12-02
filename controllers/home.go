@@ -18,7 +18,7 @@ func (c *HomeController) Get() {
 	store := GetStore()
 	categories, err := store.ListCategories(ctx)
 	if err != nil {
-		c.renderError(http.StatusBadGateway, "无法加载分类", err.Error())
+		c.renderError(http.StatusBadGateway, "无法加载分类", publicErrorMessage(err))
 		return
 	}
 
@@ -28,7 +28,7 @@ func (c *HomeController) Get() {
 		Limit:        6,
 	})
 	if err != nil {
-		c.renderError(http.StatusBadGateway, "无法加载精选商品", err.Error())
+		c.renderError(http.StatusBadGateway, "无法加载精选商品", publicErrorMessage(err))
 		return
 	}
 
@@ -38,7 +38,7 @@ func (c *HomeController) Get() {
 		Limit: 8,
 	})
 	if err != nil {
-		c.renderError(http.StatusBadGateway, "无法加载最新商品", err.Error())
+		c.renderError(http.StatusBadGateway, "无法加载最新商品", publicErrorMessage(err))
 		return
 	}
 
@@ -46,6 +46,5 @@ func (c *HomeController) Get() {
 	c.Data["Categories"] = categories
 	c.Data["FeaturedProducts"] = featured.Items
 	c.Data["LatestProducts"] = latest.Items
-	c.Data["Health"] = store.Health(ctx)
 	c.TplName = "home.tpl"
 }

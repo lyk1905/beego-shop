@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/mail"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"beego-shop/internal/config"
 	"beego-shop/internal/directus"
@@ -24,6 +27,14 @@ const (
 	StandardShippingFee = 12.0
 	// LowStockThreshold marks products that require restocking attention in the admin console.
 	LowStockThreshold = 5
+	// MaxOrderItemQuantity caps quantity per line item to prevent abusive payloads.
+	MaxOrderItemQuantity = 99
+	// MaxOrderLineItems caps distinct line items per order.
+	MaxOrderLineItems = 50
+	// MaxProductPrice caps product price to reasonable commercial bounds.
+	MaxProductPrice = 999999.99
+	// MaxProductStock caps product stock count.
+	MaxProductStock = 999999
 )
 
 var (
@@ -71,30 +82,21 @@ type Store interface {
 	UpdateOrderStatus(ctx context.Context, orderNo string, status string) (*models.Order, error)
 }
 
-// NewStore builds the appropriate Store implementation based on runtime configuration.
+// NewStore builds the configured Store implementation.
+// MemoryStore is only selected when cfg.DataSource == "memory"; otherwise DirectusStore is used.
 func NewStore(cfg config.Config) Store {
-	useDirectus := false
-	switch cfg.DataSource {
-	case "directus":
-		useDirectus = true
-	case "demo":
-		useDirectus = false
-	default: // "auto"
-		useDirectus = cfg.DirectusURL != ""
+	if cfg.DataSource == "memory" {
+		return NewMemoryStore()
 	}
-
-	if useDirectus {
-		client := directus.NewClient(directus.Options{
-			BaseURL:   cfg.DirectusURL,
-			PublicURL: cfg.DirectusPublicURL,
-			Token:     cfg.DirectusToken,
-			Email:     cfg.DirectusEmail,
-			Password:  cfg.DirectusPassword,
-			Timeout:   cfg.DirectusTimeout,
-		})
-		return NewDirectusStore(client)
-	}
-	return NewDemoStore()
+	client := directus.NewClient(directus.Options{
+		BaseURL:   cfg.DirectusURL,
+		PublicURL: cfg.DirectusPublicURL,
+		Token:     cfg.DirectusToken,
+		Email:     cfg.DirectusEmail,
+		Password:  cfg.DirectusPassword,
+		Timeout:   cfg.DirectusTimeout,
+	})
+	return NewDirectusStore(client)
 }
 
 // CalculateShipping returns 0 for empty carts or subtotals meeting the free-shipping threshold.
@@ -121,24 +123,89 @@ func GenerateOrderNo(now time.Time) string {
 
 // ValidateOrderInput checks required customer & item fields before order creation.
 func ValidateOrderInput(input models.CreateOrderInput) error {
-	if strings.TrimSpace(input.CustomerName) == "" {
+	name := strings.TrimSpace(input.CustomerName)
+	if name == "" {
 		return fmt.Errorf("%w: 请填写收货人姓名", ErrInvalidOrder)
 	}
-	if strings.TrimSpace(input.CustomerPhone) == "" {
+	if utf8.RuneCountInString(name) > 80 {
+		return fmt.Errorf("%w: 收货人姓名不能超过 80 个字符", ErrInvalidOrder)
+	}
+
+	phone := strings.TrimSpace(input.CustomerPhone)
+	if phone == "" {
 		return fmt.Errorf("%w: 请填写联系电话", ErrInvalidOrder)
 	}
-	if strings.TrimSpace(input.ShippingAddress) == "" {
+	if !isValidPhone(phone) {
+		return fmt.Errorf("%w: 联系电话格式不正确", ErrInvalidOrder)
+	}
+
+	if email := strings.TrimSpace(input.CustomerEmail); email != "" {
+		if utf8.RuneCountInString(email) > 180 {
+			return fmt.Errorf("%w: 电子邮箱长度超出限制", ErrInvalidOrder)
+		}
+		if _, err := mail.ParseAddress(email); err != nil {
+			return fmt.Errorf("%w: 电子邮箱格式不正确", ErrInvalidOrder)
+		}
+	}
+
+	addr := strings.TrimSpace(input.ShippingAddress)
+	if addr == "" {
 		return fmt.Errorf("%w: 请填写收货地址", ErrInvalidOrder)
 	}
+	if utf8.RuneCountInString(addr) > 500 {
+		return fmt.Errorf("%w: 收货地址不能超过 500 个字符", ErrInvalidOrder)
+	}
+
+	if utf8.RuneCountInString(strings.TrimSpace(input.Note)) > 300 {
+		return fmt.Errorf("%w: 订单备注不能超过 300 个字符", ErrInvalidOrder)
+	}
+
 	if len(input.Items) == 0 {
 		return fmt.Errorf("%w: 购物车为空，无法下单", ErrInvalidOrder)
+	}
+	if len(input.Items) > MaxOrderLineItems {
+		return fmt.Errorf("%w: 单笔订单最多包含 %d 种商品", ErrInvalidOrder, MaxOrderLineItems)
 	}
 	for _, item := range input.Items {
 		if strings.TrimSpace(item.ProductID) == "" || item.Quantity <= 0 {
 			return fmt.Errorf("%w: 商品数量必须大于 0", ErrInvalidOrder)
 		}
+		if item.Quantity > MaxOrderItemQuantity {
+			return fmt.Errorf("%w: 单件商品购买数量不能超过 %d 件", ErrInvalidOrder, MaxOrderItemQuantity)
+		}
 	}
 	return nil
+}
+
+func isValidPhone(phone string) bool {
+	if len(phone) < 6 || len(phone) > 24 {
+		return false
+	}
+	digits := 0
+	for _, r := range phone {
+		switch {
+		case r >= '0' && r <= '9':
+			digits++
+		case r == '+' || r == '-' || r == ' ' || r == '(' || r == ')':
+		default:
+			return false
+		}
+	}
+	return digits >= 6
+}
+
+func isSafeImageURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 // NormalizePaymentMethod ensures a valid payment method label is stored.
@@ -274,6 +341,12 @@ func ValidateCategoryInput(input models.CategoryInput) (models.CategoryInput, er
 	if out.Name == "" {
 		return out, fmt.Errorf("%w: 请填写分类名称", ErrInvalidInput)
 	}
+	if utf8.RuneCountInString(out.Name) > 80 {
+		return out, fmt.Errorf("%w: 分类名称不能超过 80 个字符", ErrInvalidInput)
+	}
+	if utf8.RuneCountInString(out.Description) > 500 {
+		return out, fmt.Errorf("%w: 分类描述不能超过 500 个字符", ErrInvalidInput)
+	}
 	if out.Slug == "" {
 		out.Slug = Slugify(out.Name, "cat")
 	} else {
@@ -309,14 +382,26 @@ func ValidateProductInput(input models.ProductInput) (models.ProductInput, error
 	if out.Name == "" {
 		return out, fmt.Errorf("%w: 请填写商品名称", ErrInvalidInput)
 	}
-	if out.Price <= 0 {
-		return out, fmt.Errorf("%w: 商品售价必须大于 0", ErrInvalidInput)
+	if utf8.RuneCountInString(out.Name) > 120 {
+		return out, fmt.Errorf("%w: 商品名称不能超过 120 个字符", ErrInvalidInput)
 	}
-	if out.ComparePrice < 0 {
-		return out, fmt.Errorf("%w: 原价不能为负数", ErrInvalidInput)
+	if out.Price <= 0 || out.Price > MaxProductPrice || math.IsNaN(out.Price) || math.IsInf(out.Price, 0) {
+		return out, fmt.Errorf("%w: 商品售价必须在 0.01 至 %.2f 元之间", ErrInvalidInput, MaxProductPrice)
 	}
-	if out.Stock < 0 {
-		return out, fmt.Errorf("%w: 库存不能为负数", ErrInvalidInput)
+	if out.ComparePrice < 0 || out.ComparePrice > MaxProductPrice || math.IsNaN(out.ComparePrice) || math.IsInf(out.ComparePrice, 0) {
+		return out, fmt.Errorf("%w: 划线原价范围无效", ErrInvalidInput)
+	}
+	if out.Stock < 0 || out.Stock > MaxProductStock {
+		return out, fmt.Errorf("%w: 库存必须在 0 至 %d 之间", ErrInvalidInput, MaxProductStock)
+	}
+	if !isSafeImageURL(out.ImageURL) {
+		return out, fmt.Errorf("%w: 商品图片链接仅支持 http/https 或站内相对路径", ErrInvalidInput)
+	}
+	if utf8.RuneCountInString(out.Summary) > 300 {
+		return out, fmt.Errorf("%w: 商品简介不能超过 300 个字符", ErrInvalidInput)
+	}
+	if utf8.RuneCountInString(out.Description) > 4000 {
+		return out, fmt.Errorf("%w: 商品描述不能超过 4000 个字符", ErrInvalidInput)
 	}
 	if out.Slug == "" {
 		out.Slug = Slugify(out.Name, "item")

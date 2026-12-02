@@ -71,6 +71,7 @@
             </div>
             {{if .InStock}}
             <form action="/cart/add" method="post" class="js-cart-add">
+              <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
               <input type="hidden" name="product_id" value="{{.ID}}">
               <input type="hidden" name="quantity" value="1">
               <input type="hidden" name="return_to" value="{{$.CurrentPath}}">

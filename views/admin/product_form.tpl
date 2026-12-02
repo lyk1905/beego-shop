@@ -12,6 +12,7 @@
   {{end}}
 
   <form action="{{if .IsEdit}}/admin/products/{{.ProductID}}{{else}}/admin/products{{end}}" method="post" class="admin-form">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
     <div class="form-grid-2">
       <div class="form-field">
         <label for="name">商品名称 *</label>

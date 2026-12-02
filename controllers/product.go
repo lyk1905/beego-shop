@@ -38,7 +38,7 @@ func (c *ProductController) List() {
 				c.renderError(http.StatusNotFound, "分类不存在", "未找到对应的商品分类，请返回商品列表浏览其他好物。")
 				return
 			}
-			c.renderError(http.StatusBadGateway, "加载分类失败", err.Error())
+			c.renderError(http.StatusBadGateway, "加载分类失败", publicErrorMessage(err))
 			return
 		}
 		activeCategory = cat
@@ -52,7 +52,7 @@ func (c *ProductController) List() {
 		Limit:        9,
 	})
 	if err != nil {
-		c.renderError(http.StatusBadGateway, "加载商品列表失败", err.Error())
+		c.renderError(http.StatusBadGateway, "加载商品列表失败", publicErrorMessage(err))
 		return
 	}
 
@@ -84,7 +84,7 @@ func (c *ProductController) Detail() {
 			c.renderError(http.StatusNotFound, "商品不存在", "该商品可能已下架或链接有误。")
 			return
 		}
-		c.renderError(http.StatusBadGateway, "加载商品详情失败", err.Error())
+		c.renderError(http.StatusBadGateway, "加载商品详情失败", publicErrorMessage(err))
 		return
 	}
 

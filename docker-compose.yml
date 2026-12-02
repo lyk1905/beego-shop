@@ -1,25 +1,23 @@
 services:
   # Directus 11 Headless CMS
-  # Defaults to SQLite for zero-friction local startup.
-  # To use MySQL (or an external MySQL-compatible database), set DIRECTUS_DB_CLIENT=mysql
-  # and configure DIRECTUS_DB_HOST / DIRECTUS_DB_PORT / DIRECTUS_DB_DATABASE /
-  # DIRECTUS_DB_USER / DIRECTUS_DB_PASSWORD in .env.
+  # Configure DIRECTUS_DB_CLIENT=mysql (with optional mysql profile or external database)
+  # for high-availability production deployments.
   directus:
     image: directus/directus:11
     restart: unless-stopped
     ports:
       - "${DIRECTUS_HOST_PORT:-8055}:8055"
     environment:
-      SECRET: "${DIRECTUS_SECRET:-replace-with-a-long-random-secret-key}"
+      SECRET: "${DIRECTUS_SECRET:?DIRECTUS_SECRET must be set}"
       DB_CLIENT: "${DIRECTUS_DB_CLIENT:-sqlite3}"
       DB_FILENAME: "${DIRECTUS_DB_FILENAME:-/directus/database/data.db}"
       DB_HOST: "${DIRECTUS_DB_HOST:-mysql}"
       DB_PORT: "${DIRECTUS_DB_PORT:-3306}"
       DB_DATABASE: "${DIRECTUS_DB_DATABASE:-beego_shop}"
       DB_USER: "${DIRECTUS_DB_USER:-shop}"
-      DB_PASSWORD: "${DIRECTUS_DB_PASSWORD:-shop-password}"
-      ADMIN_EMAIL: "${DIRECTUS_EMAIL:-admin@example.com}"
-      ADMIN_PASSWORD: "${DIRECTUS_PASSWORD:-admin-password}"
+      DB_PASSWORD: "${DIRECTUS_DB_PASSWORD:-}"
+      ADMIN_EMAIL: "${DIRECTUS_EMAIL:?DIRECTUS_EMAIL must be set}"
+      ADMIN_PASSWORD: "${DIRECTUS_PASSWORD:?DIRECTUS_PASSWORD must be set}"
       PUBLIC_URL: "${DIRECTUS_PUBLIC_URL:-http://localhost:8055}"
       WEBSOCKETS_ENABLED: "false"
     volumes:
@@ -34,10 +32,10 @@ services:
     ports:
       - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root-password}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set}"
       MYSQL_DATABASE: "${MYSQL_DATABASE:-beego_shop}"
       MYSQL_USER: "${MYSQL_USER:-shop}"
-      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-shop-password}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set}"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -64,13 +62,18 @@ services:
       DIRECTUS_URL: "${COMPOSE_DIRECTUS_URL:-http://directus:8055}"
       DIRECTUS_PUBLIC_URL: "${DIRECTUS_PUBLIC_URL:-http://localhost:8055}"
       DIRECTUS_TOKEN: "${DIRECTUS_TOKEN:-}"
-      DIRECTUS_EMAIL: "${DIRECTUS_EMAIL:-admin@example.com}"
-      DIRECTUS_PASSWORD: "${DIRECTUS_PASSWORD:-admin-password}"
+      DIRECTUS_EMAIL: "${DIRECTUS_EMAIL:-}"
+      DIRECTUS_PASSWORD: "${DIRECTUS_PASSWORD:-}"
       DIRECTUS_TIMEOUT: "${DIRECTUS_TIMEOUT:-10s}"
-      ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}"
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin123}"
+      SESSION_SECRET: "${SESSION_SECRET:?SESSION_SECRET must be set (>= 32 chars)}"
+      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
+      ADMIN_USERNAME: "${ADMIN_USERNAME:?ADMIN_USERNAME must be set}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
+      ADMIN_LOGIN_RATE_LIMIT: "${ADMIN_LOGIN_RATE_LIMIT:-5}"
+      ADMIN_LOGIN_RATE_WINDOW: "${ADMIN_LOGIN_RATE_WINDOW:-15m}"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health | grep -q '\"status\":\"ok\"' || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

@@ -38,7 +38,7 @@
     {{else}}
     <div class="empty-state">
       <h3>暂无订单记录</h3>
-      <p>完成一次结账后，订单会写入 Directus `orders` / `order_items` 集合并显示在这里。</p>
+      <p>完成下单后，您的订单记录将显示在此处，您也可以通过上方订单号随时查询进度。</p>
       <a href="/products" class="btn btn-primary">去选购商品</a>
     </div>
     {{end}}

@@ -415,3 +415,52 @@ func TestDirectusStoreAdminCRUD(t *testing.T) {
 		t.Fatalf("unexpected directus dashboard stats: %+v", stats)
 	}
 }
+
+func TestProductionInputValidation(t *testing.T) {
+	// Reject invalid email, invalid phone, excessive quantity.
+	if err := ValidateOrderInput(models.CreateOrderInput{
+		CustomerName:    "林清和",
+		CustomerPhone:   "13800138000",
+		CustomerEmail:   "not-an-email",
+		ShippingAddress: "杭州市西湖区",
+		Items:           []models.OrderItemInput{{ProductID: "101", Quantity: 1}},
+	}); !errors.Is(err, ErrInvalidOrder) {
+		t.Fatalf("expected invalid email rejected, got %v", err)
+	}
+
+	if err := ValidateOrderInput(models.CreateOrderInput{
+		CustomerName:    "林清和",
+		CustomerPhone:   "abc",
+		ShippingAddress: "杭州市西湖区",
+		Items:           []models.OrderItemInput{{ProductID: "101", Quantity: 1}},
+	}); !errors.Is(err, ErrInvalidOrder) {
+		t.Fatalf("expected invalid phone rejected, got %v", err)
+	}
+
+	if err := ValidateOrderInput(models.CreateOrderInput{
+		CustomerName:    "林清和",
+		CustomerPhone:   "13800138000",
+		ShippingAddress: "杭州市西湖区",
+		Items:           []models.OrderItemInput{{ProductID: "101", Quantity: MaxOrderItemQuantity + 1}},
+	}); !errors.Is(err, ErrInvalidOrder) {
+		t.Fatalf("expected quantity over limit rejected, got %v", err)
+	}
+
+	// Reject javascript: image URL and out-of-range price.
+	if _, err := ValidateProductInput(models.ProductInput{
+		Name:     "青瓷杯",
+		Price:    120,
+		Stock:    5,
+		ImageURL: "javascript:alert(1)",
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected dangerous image URL rejected, got %v", err)
+	}
+
+	if _, err := ValidateProductInput(models.ProductInput{
+		Name:  "青瓷杯",
+		Price: MaxProductPrice + 100,
+		Stock: 5,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected excessive product price rejected, got %v", err)
+	}
+}
