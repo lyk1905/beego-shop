@@ -25,7 +25,7 @@ func (c *OrderController) Index() {
 
 	orders, err := GetStore().ListOrders(ctx, 20)
 	if err != nil {
-		c.renderError(http.StatusBadGateway, "查询订单列表失败", err.Error())
+		c.renderError(http.StatusBadGateway, "查询订单列表失败", publicErrorMessage(err))
 		return
 	}
 
@@ -45,7 +45,7 @@ func (c *OrderController) Detail() {
 			c.renderError(http.StatusNotFound, "未找到订单", "请核对订单号「"+orderNo+"」是否正确。")
 			return
 		}
-		c.renderError(http.StatusBadGateway, "查询订单失败", err.Error())
+		c.renderError(http.StatusBadGateway, "查询订单失败", publicErrorMessage(err))
 		return
 	}
 

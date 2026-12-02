@@ -112,6 +112,7 @@
             </div>
           </div>
           <form action="/admin/products/{{.ID}}/stock" method="post" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
             <input type="hidden" name="return_to" value="/admin">
             <input type="number" name="stock" value="{{add .Stock 10}}" min="0" class="inline-num-input" aria-label="补货库存">
             <button type="submit" class="btn btn-primary btn-xs">更新库存</button>
@@ -150,7 +151,6 @@
           <strong>{{.Stats.CompletedOrders}}</strong>
         </a>
       </div>
-      <p class="panel-sub" style="margin-top: 14px;">{{.Health.Message}}</p>
     </section>
   </div>
 </div>

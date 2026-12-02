@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -30,7 +31,7 @@ func SetStore(s service.Store) {
 	storeInst = s
 }
 
-// GetStore returns the active Store implementation, defaulting to DemoStore if unset.
+// GetStore returns the active Store implementation, defaulting to an in-memory store in tests if unset.
 func GetStore() service.Store {
 	storeMu.RLock()
 	s := storeInst
@@ -38,7 +39,7 @@ func GetStore() service.Store {
 	if s != nil {
 		return s
 	}
-	fallback := service.NewDemoStore()
+	fallback := service.NewMemoryStore()
 	SetStore(fallback)
 	return fallback
 }
@@ -79,11 +80,11 @@ func (c *BaseController) Prepare() {
 
 	c.Data["AppName"] = title
 	c.Data["PageTitle"] = title
-	c.Data["DataSource"] = store.DataSource()
 	c.Data["NavCategories"] = categories
 	c.Data["CartCount"] = cart.TotalQuantity
 	c.Data["CurrentPath"] = c.Ctx.Input.URL()
 	c.Data["SearchQuery"] = strings.TrimSpace(c.GetString("q"))
+	c.Data["CSRFToken"] = EnsureCSRFToken(c.Ctx)
 	c.Data["FlashNotice"] = flash.Data["notice"]
 	c.Data["FlashError"] = flash.Data["error"]
 	c.Data["FreeShippingThreshold"] = service.FreeShippingThreshold
@@ -164,6 +165,9 @@ func (c *BaseController) addToCart(ctx context.Context, productKey string, qty i
 	if qty <= 0 {
 		qty = 1
 	}
+	if qty > service.MaxOrderItemQuantity {
+		qty = service.MaxOrderItemQuantity
+	}
 	store := GetStore()
 	prod, err := store.GetProduct(ctx, productKey)
 	if err != nil {
@@ -173,13 +177,18 @@ func (c *BaseController) addToCart(ctx context.Context, productKey string, qty i
 		return models.Cart{}, prod, service.ErrInsufficientStock
 	}
 
+	maxAllowed := prod.Stock
+	if maxAllowed > service.MaxOrderItemQuantity {
+		maxAllowed = service.MaxOrderItemQuantity
+	}
+
 	entries := c.readCartEntries()
 	updated := false
 	for i := range entries {
 		if entries[i].ProductID == prod.ID || entries[i].ProductID == prod.Slug {
 			newQty := entries[i].Quantity + qty
-			if newQty > prod.Stock {
-				newQty = prod.Stock
+			if newQty > maxAllowed {
+				newQty = maxAllowed
 			}
 			entries[i].ProductID = prod.ID
 			entries[i].Quantity = newQty
@@ -188,8 +197,8 @@ func (c *BaseController) addToCart(ctx context.Context, productKey string, qty i
 		}
 	}
 	if !updated {
-		if qty > prod.Stock {
-			qty = prod.Stock
+		if qty > maxAllowed {
+			qty = maxAllowed
 		}
 		entries = append(entries, cartSessionEntry{ProductID: prod.ID, Quantity: qty})
 	}
@@ -211,8 +220,12 @@ func (c *BaseController) updateCartItem(ctx context.Context, productKey string, 
 	if prod.Stock <= 0 {
 		return c.removeCartItem(ctx, prod.ID), service.ErrInsufficientStock
 	}
-	if qty > prod.Stock {
-		qty = prod.Stock
+	maxAllowed := prod.Stock
+	if maxAllowed > service.MaxOrderItemQuantity {
+		maxAllowed = service.MaxOrderItemQuantity
+	}
+	if qty > maxAllowed {
+		qty = maxAllowed
 	}
 
 	found := false
@@ -273,6 +286,15 @@ func (c *BaseController) renderError(status int, title, message string) {
 	c.Data["ErrorTitle"] = title
 	c.Data["ErrorMessage"] = message
 	c.TplName = "error.tpl"
+}
+
+func publicErrorMessage(err error) string {
+	status := httpStatusForError(err)
+	if status >= 500 {
+		log.Printf("[beego-shop] internal/upstream error: %v", err)
+		return "服务暂时繁忙，请稍后重试"
+	}
+	return err.Error()
 }
 
 func httpStatusForError(err error) int {

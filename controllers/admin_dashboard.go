@@ -21,6 +21,5 @@ func (c *AdminDashboardController) Index() {
 	c.Data["PageTitle"] = "运营仪表盘 · 管理后台"
 	c.Data["SectionTitle"] = "运营仪表盘"
 	c.Data["Stats"] = stats
-	c.Data["Health"] = store.Health(ctx)
 	c.TplName = "admin/dashboard.tpl"
 }

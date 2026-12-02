@@ -149,7 +149,7 @@ func NewDemoStore() *DemoStore {
 			ID: "403", Name: "老竹手工茶则（新品筹备）", Slug: "aged-bamboo-tea-scoop", SKU: "NX-TW-005",
 			CategoryID: "1", CategoryName: "茶器", CategorySlug: "tea-ware",
 			Price: 88.00, Stock: 3,
-			Summary:     "五年陈化湘妃竹手工削制，暂未上架，仅供后台预览。",
+			Summary:     "五年陈化湘妃竹手工削制，新品筹备中。",
 			Description: "保留竹节自然纹理与包浆，出茶量贴合 150ml 盖碗，待质检完成后上架。",
 			Material:    "天然陈竹", Origin: "浙江安吉", Featured: false, Status: "draft", AccentTone: "linen",
 			CreatedAt: baseTime,
@@ -204,16 +204,20 @@ func NewDemoStore() *DemoStore {
 	}
 }
 
+// NewMemoryStore creates an in-memory Store for automated tests and explicit local development.
+func NewMemoryStore() *DemoStore {
+	return NewDemoStore()
+}
+
 func (s *DemoStore) DataSource() string {
-	return "demo"
+	return "memory"
 }
 
 func (s *DemoStore) Health(_ context.Context) models.HealthStatus {
 	return models.HealthStatus{
 		Status:        "ok",
-		DataSource:    "demo",
+		DataSource:    "memory",
 		DirectusAlive: false,
-		Message:       "当前运行在内置演示模式；配置 DIRECTUS_URL 后自动切换至 Directus REST API",
 	}
 }
 
@@ -652,8 +656,8 @@ func (s *DemoStore) UpdateProduct(_ context.Context, id string, input models.Pro
 }
 
 func (s *DemoStore) UpdateProductStock(_ context.Context, id string, stock int) error {
-	if stock < 0 {
-		return fmt.Errorf("%w: 库存不能为负数", ErrInvalidInput)
+	if stock < 0 || stock > MaxProductStock {
+		return fmt.Errorf("%w: 库存必须在 0 至 %d 之间", ErrInvalidInput, MaxProductStock)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

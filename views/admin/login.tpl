@@ -12,9 +12,6 @@
       <div class="login-head">
         <p class="login-brand">{{.AppName}}</p>
         <p class="login-sub">电商运营管理后台登录</p>
-        <span class="source-pill source-{{.DataSource}}">
-          {{if eq .DataSource "directus"}}Directus 模式{{else}}演示数据模式{{end}}
-        </span>
       </div>
 
       {{if .FlashNotice}}
@@ -28,6 +25,7 @@
       {{end}}
 
       <form action="/admin/login" method="post">
+        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
         <input type="hidden" name="next" value="{{.Next}}">
 
         <div class="form-field">
@@ -42,13 +40,6 @@
 
         <button type="submit" class="btn btn-primary btn-block">登录管理后台</button>
       </form>
-
-      {{if .ShowDevHint}}
-      <div class="dev-hint-box">
-        开发 / 演示默认账号：<code>admin</code>，默认密码：<code>admin123</code>。<br>
-        生产环境请通过环境变量 <code>ADMIN_USERNAME</code> / <code>ADMIN_PASSWORD</code> 覆盖。
-      </div>
-      {{end}}
 
       <a href="/" class="login-back">← 返回前台商城</a>
     </div>

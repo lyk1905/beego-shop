@@ -361,8 +361,8 @@ func (s *DirectusStore) UpdateProduct(ctx context.Context, id string, input mode
 }
 
 func (s *DirectusStore) UpdateProductStock(ctx context.Context, id string, stock int) error {
-	if stock < 0 {
-		return fmt.Errorf("%w: 库存不能为负数", ErrInvalidInput)
+	if stock < 0 || stock > MaxProductStock {
+		return fmt.Errorf("%w: 库存必须在 0 至 %d 之间", ErrInvalidInput, MaxProductStock)
 	}
 	err := s.client.UpdateProductStock(ctx, strings.TrimSpace(id), stock)
 	if errors.Is(err, directus.ErrNotFound) {

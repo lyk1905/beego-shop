@@ -1,33 +1,35 @@
 <section class="hero">
   <div class="container hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">BEEGO V2 × DIRECTUS HEADLESS COMMERCE</p>
+      <p class="eyebrow">NANXIANG MARKET · 东方日常器物</p>
       <h1>日常里的好器物，<br>经得起长久使用。</h1>
       <p class="hero-desc">
-        由 Go 语言 Beego 框架驱动服务端渲染与购物车/订单流程，深度集成 Directus REST API 管理商品、分类、库存与订单。
+        甄选龙泉青瓷、景德镇白瓷、天然草木织物与手作香氛，每一件皆为经久耐用的日常器物，让居家与茶席都更显从容温润。
       </p>
       <div class="hero-cta">
         <a href="/products" class="btn btn-primary">浏览全部商品</a>
-        <a href="/orders" class="btn btn-ghost">查看订单记录</a>
+        <a href="/orders" class="btn btn-ghost">查询我的订单</a>
       </div>
     </div>
     <div class="hero-panel">
       <div class="status-card">
         <div class="status-row">
-          <span class="status-label">数据源模式</span>
-          <span class="status-val">{{if eq .Health.DataSource "directus"}}Directus REST API{{else}}内置演示目录{{end}}</span>
+          <span class="status-label">满额包邮</span>
+          <span class="status-val">满 {{formatPrice .FreeShippingThreshold}} 免运费</span>
         </div>
         <div class="status-row">
-          <span class="status-label">服务状态</span>
-          <span class="status-val status-ok">{{.Health.Status}}</span>
+          <span class="status-label">发货时效</span>
+          <span class="status-val">下单 48 小时内发出</span>
         </div>
-        {{if .Health.DirectusURL}}
         <div class="status-row">
-          <span class="status-label">Directus 地址</span>
-          <span class="status-val mono">{{.Health.DirectusURL}}</span>
+          <span class="status-label">器物严选</span>
+          <span class="status-val">产地直供 · 手工品控</span>
         </div>
-        {{end}}
-        <p class="status-msg">{{.Health.Message}}</p>
+        <div class="status-row">
+          <span class="status-label">售后保障</span>
+          <span class="status-val">破损包赔 · 7 天无忧退换</span>
+        </div>
+        <p class="status-msg">每件器物均配防震礼盒妥善包装，送礼自用皆宜。</p>
       </div>
     </div>
   </div>
@@ -38,7 +40,7 @@
     <div class="section-head">
       <div>
         <h2>按分类探索</h2>
-        <p class="section-sub">四种日常主题，来自 Directus `categories` 集合</p>
+        <p class="section-sub">精选茶器、织物、香氛与案头文具，为生活增添温润质感</p>
       </div>
       <a href="/products" class="text-link">查看全部 →</a>
     </div>
@@ -90,6 +92,7 @@
             </div>
             {{if .InStock}}
             <form action="/cart/add" method="post" class="js-cart-add">
+              <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
               <input type="hidden" name="product_id" value="{{.ID}}">
               <input type="hidden" name="quantity" value="1">
               <input type="hidden" name="return_to" value="/">
@@ -111,7 +114,7 @@
     <div class="section-head">
       <div>
         <h2>最新上架</h2>
-        <p class="section-sub">实时同步目录与库存</p>
+        <p class="section-sub">新近到店的手作器物与当季好物</p>
       </div>
       <a href="/products?sort=newest" class="text-link">按最新浏览 →</a>
     </div>

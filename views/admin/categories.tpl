@@ -26,6 +26,7 @@
         <tr>
           <td>
             <form action="/admin/categories/{{.ID}}/sort" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
               <input type="number" name="sort" value="{{.Sort}}" class="inline-num-input" aria-label="排序值">
               <button type="submit" class="btn btn-ghost btn-xs">更新</button>
             </form>
@@ -43,6 +44,7 @@
             <div class="action-group">
               <a href="/admin/categories/{{.ID}}/edit" class="btn btn-ghost btn-xs">编辑</a>
               <form action="/admin/categories/{{.ID}}/delete" method="post" class="inline-form" onsubmit="return confirm('确认删除分类「{{.Name}}」？');">
+                <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
                 <button type="submit" class="btn btn-danger-outline btn-xs">删除</button>
               </form>
             </div>

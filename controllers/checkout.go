@@ -62,7 +62,7 @@ func (c *CheckoutController) Post() {
 		c.Data["PageTitle"] = "确认订单与结账 · 南巷市集"
 		c.Data["Cart"] = cart
 		c.Data["Form"] = input
-		c.Data["FormError"] = err.Error()
+		c.Data["FormError"] = publicErrorMessage(err)
 		c.TplName = "checkout.tpl"
 		return
 	}

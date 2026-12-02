@@ -29,17 +29,22 @@
   });
 
   // Progressive-enhancement AJAX add-to-cart for catalog cards
+  var csrfMeta = document.querySelector("meta[name='csrf-token']");
   document.querySelectorAll("form.js-cart-add").forEach(function (form) {
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var body = new URLSearchParams(new FormData(form));
+      var headers = {
+        "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/x-www-form-urlencoded"
+      };
+      if (csrfMeta && csrfMeta.content) {
+        headers["X-CSRF-Token"] = csrfMeta.content;
+      }
       fetch(form.action, {
         method: "POST",
-        headers: {
-          "Accept": "application/json",
-          "X-Requested-With": "XMLHttpRequest",
-          "Content-Type": "application/x-www-form-urlencoded"
-        },
+        headers: headers,
         body: body.toString()
       })
         .then(function (res) {

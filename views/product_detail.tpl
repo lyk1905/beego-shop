@@ -66,6 +66,7 @@
 
         {{if .Product.InStock}}
         <form action="/cart/add" method="post" class="detail-add-form">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
           <input type="hidden" name="product_id" value="{{.Product.ID}}">
           <input type="hidden" name="return_to" value="/cart">
           <div class="qty-stepper">

@@ -7,6 +7,7 @@
       </div>
       {{if .Cart.Items}}
       <form action="/cart/clear" method="post">
+        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
         <button type="submit" class="btn btn-ghost btn-sm">清空购物袋</button>
       </form>
       {{end}}
@@ -29,6 +30,7 @@
             <p class="cart-unit">单价 {{formatPrice .UnitPrice}} · 库存 {{.Stock}} 件</p>
           </div>
           <form action="/cart/update" method="post" class="cart-qty-form">
+            <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
             <input type="hidden" name="product_id" value="{{.ProductID}}">
             <div class="qty-stepper qty-stepper-sm">
               <button type="button" class="qty-btn" data-step="-1" aria-label="减少">−</button>
@@ -39,6 +41,7 @@
           </form>
           <div class="cart-line-total">{{formatPrice .Subtotal}}</div>
           <form action="/cart/remove" method="post">
+            <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
             <input type="hidden" name="product_id" value="{{.ProductID}}">
             <button type="submit" class="btn-link-danger" aria-label="删除">移除</button>
           </form>
